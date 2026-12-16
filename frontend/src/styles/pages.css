@@ -1,0 +1,119 @@
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--color-dim);
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.crumbs a:after {
+  content: '/';
+  margin-left: 12px;
+  color: #a2ada7;
+}
+.crumbs a:hover {
+  color: var(--color-primary);
+}
+.page {
+  padding-block: 32px 72px;
+}
+.page > h1 {
+  margin-bottom: 28px;
+  overflow-wrap: anywhere;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.shop-layout,
+.split,
+.checkout,
+.form-grid {
+  display: grid;
+  align-items: start;
+  gap: 28px;
+  grid-template-columns: 245px minmax(0, 1fr);
+}
+.split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6%;
+}
+.split .price strong {
+  font-size: 24px;
+}
+.shop-layout .products {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.filters {
+  padding: 18px;
+}
+.checkout {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 35%);
+}
+.checkout aside {
+  position: sticky;
+  top: 18px;
+}
+.cart-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 0;
+  flex-wrap: wrap;
+}
+.cart-row img {
+  width: 86px;
+}
+.cart-row + .cart-row {
+  border-top: 1px solid var(--color-border);
+}
+.form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.receipt p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1250px) {
+  .shop-layout .products {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1010px) {
+  .shop-layout .products {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .checkout {
+    grid-template-columns: 1fr;
+  }
+  .checkout aside {
+    position: static;
+  }
+}
+@media (max-width: 760px) {
+  .shop-layout,
+  .split {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .page {
+    padding-block: 24px 44px;
+  }
+  .cart-row img {
+    width: 60px;
+  }
+  .cart-row .grow {
+    width: 60%;
+  }
+  .cart-row {
+    justify-content: space-between;
+  }
+}
+@media (max-width: 540px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}

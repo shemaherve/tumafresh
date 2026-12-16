@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 148" width="1280" height="148" fill="none">
+  <defs>
+    <g id="tree">
+      <path d="M-1 0h2v-25h-2zM0-36C-5-34-9-12-5-9q5 4 10 0C9-12 4-34 0-36" fill="currentColor"/>
+    </g>
+    <g id="grove">
+      <use href="#tree" transform="translate(0 0) scale(.72)"/>
+      <use href="#tree" transform="translate(10 0) scale(.97)"/>
+      <use href="#tree" transform="translate(21 2) scale(.63)"/>
+    </g>
+    <path id="near" d="M400 157C667 115 718 88 868 100S1094 155 1300 111V168H400Z"/>
+    <clipPath id="field"><use href="#near"/></clipPath>
+  </defs>
+  <path fill="#83b590" d="M0 0h1280v148H0z"/>
+  <circle cx="963" cy="60" r="38" fill="#ffca62"/>
+  <path stroke="#c1ddad" stroke-width="2" stroke-linecap="round" d="M672 27h59m-28-6h10m349 12h84m-55 6h21M381 30h93m-38 6h14" opacity=".6"/>
+  <path fill="#609b75" d="M0 50Q68-1 198 51T420 68Q531 16 654 52T879 74C964 48 980 75 1076 41S1198 1 1280 52V148H0Z"/>
+  <path fill="#48865f" d="M0 32Q103 8 265 58C438 121 520 83 642 78C758 74 776 30 908 68S1043 98 1140 53Q1203 20 1280 28V148H0Z"/>
+  <path fill="#34754e" d="M0 104Q144 68 212 89C325 104 385 44 520 62Q606 72 708 117L891 148H0ZM776 148C1012 90 1130 89 1194 77L1280 50V148Z"/>
+  <path fill="#226741" d="M0 49C144 31 245 69 353 101Q523 153 647 148H0Z"/>
+  <g stroke="#8aba79" opacity=".6" stroke-width="1.7">
+    <path d="M0 71Q151 41 315 91M0 91Q126 54 332 98M0 114Q164 62 349 106M0 147Q166 66 370 114M97 151Q235 76 390 121"/>
+    <path d="M487 148Q656 79 744 86M531 148Q672 90 777 86M583 148Q709 93 810 88M630 148Q755 93 840 93"/>
+  </g>
+  <path fill="#6e9f50" d="M732 148C884 82 1049 71 1165 93Q1250 108 1280 109V148Z"/>
+  <g stroke="#326c42" stroke-width="3">
+    <path d="M850 151Q954 85 1061 85M903 151Q998 89 1088 86M954 151Q1034 94 1115 87M1016 151Q1085 95 1142 90M1077 151Q1137 99 1163 93M1147 152Q1172 114 1191 99"/>
+  </g>
+  <g color="#1e583b">
+    <use href="#grove" transform="translate(190 64) scale(.76)"/>
+    <use href="#grove" transform="translate(244 75) scale(.5)"/>
+    <use href="#grove" transform="translate(786 103) scale(.64)"/>
+    <use href="#grove" transform="translate(1119 91) scale(.85)"/>
+    <use href="#tree" transform="translate(1154 94) scale(1.2)"/>
+    <path fill="#f1d293" d="M1070 74h36v14h-36z"/>
+    <path fill="currentColor" d="M1064 75l12-11h23l13 11zM1075 79h5v8h-5zM1094 78h6v5h-6z"/>
+  </g>
+  <use href="#near" fill="#21643d"/>
+  <g stroke="#428454" stroke-width="2" clip-path="url(#field)">
+    <path d="M526 145Q690 112 776 92M582 148Q742 117 810 95M648 148Q787 121 840 95M718 148Q826 121 873 96M801 148Q879 119 901 99M884 148Q915 125 929 101M955 152L963 107M1027 151L997 116"/>
+  </g>
+  <path fill="#164f34" d="M0 148V75Q81 65 201 115C391 175 466 84 572 96Q665 104 761 148ZM973 148Q1091 132 1164 109Q1228 89 1280 91V148Z"/>
+  <g color="#164f34">
+    <use href="#grove" transform="translate(467 107) scale(.73)"/>
+    <use href="#tree" transform="translate(492 104) scale(1.1)"/>
+    <use href="#grove" transform="translate(1214 103) scale(1.45)"/>
+  </g>
+</svg>
