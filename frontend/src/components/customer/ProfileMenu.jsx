@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { faClipboard, faUser } from '@fortawesome/free-regular-svg-icons'
 import { faGear, faTicket, faArrowRightFromBracket } from '@fortawesome/free-solid-svg-icons'
 import { Icon } from '@/components/common/Shared'
-import { useCustomer, useShop } from '@/stores/shop'
+import { useCustomer, useAdminUser, useShop } from '@/stores/shop'
 
 const shortcuts = [
   ['My Orders', '/account/orders', faClipboard],
@@ -14,8 +14,8 @@ const shortcuts = [
 
 export default function ProfileMenu({ onOpen }) {
   const customer = useCustomer()
-  const { session, users, patch } = useShop()
-  const admin = users.find((user) => user.id === session)
+  const admin = useAdminUser()
+  const clearAuth = useShop((s) => s.clearAuth)
   const member = customer || admin
   const navigate = useNavigate()
   const background = useLocation()
@@ -74,14 +74,29 @@ export default function ProfileMenu({ onOpen }) {
         aria-controls={open ? 'account-shortcuts' : undefined}
         onClick={() => (mode === 'activated' ? close() : show('activated'))}
       >
-        <Icon icon={faUser} />
+        {member?.photo ? (
+          <img
+            src={member.photo}
+            alt={member.name}
+            className="size-8 rounded-full object-cover border border-border"
+          />
+        ) : (
+          <Icon icon={faUser} />
+        )}
       </button>
       {open && (
         <div className="profile-popover">
           <nav id="account-shortcuts" aria-label="Account shortcuts" onClick={close}>
             <div className="profile-intro">
               {member ? (
-                <Link to={admin ? '/admin' : '/account'} className="grid gap-1">
+                <Link to={admin ? '/admin' : '/account'} className="grid justify-items-center gap-1.5">
+                  {member.photo && (
+                    <img
+                      src={member.photo}
+                      alt={member.name}
+                      className="size-12 rounded-full object-cover border border-border"
+                    />
+                  )}
                   <strong>{member.name}</strong>
                   <span className="text-sm text-primary">
                     {admin ? 'Admin dashboard' : 'Account overview'}
@@ -111,8 +126,8 @@ export default function ProfileMenu({ onOpen }) {
             {member && (
               <button
                 className="profile-item"
-                onClick={() => {
-                  patch({ session: null })
+                onClick={async () => {
+                  await clearAuth()
                   navigate('/')
                 }}
               >

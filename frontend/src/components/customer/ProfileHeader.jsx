@@ -5,6 +5,7 @@ import { faEnvelope, faUser, faClipboard } from '@fortawesome/free-regular-svg-i
 import { faCamera, faGear, faLocationDot, faPhone } from '@fortawesome/free-solid-svg-icons'
 import { Button, Icon, Modal } from '@/components/common/Shared'
 import { useProfilePhoto } from '@/hooks/useProfilePhoto'
+import { updateProfileApi } from '@/services/authService'
 import { useShop } from '@/stores/shop'
 
 const sections = [
@@ -29,13 +30,30 @@ function Avatar({ name, photo }) {
   )
 }
 
-function PhotoEditor({ customer, initial, close }) {
-  const save = useShop((s) => s.save)
-  const { photo, busy, error, upload, remove } = useProfilePhoto(initial)
+function PhotoEditor({ initial, close }) {
+  const setAuth = useShop((s) => s.setAuth)
+  const { photo, file, busy, error, upload, remove } = useProfilePhoto(initial)
+  const [saving, setSaving] = useState(false)
+  async function savePhoto() {
+    setSaving(true)
+    try {
+      const formData = new FormData()
+      if (file) formData.append('photo', file)
+      else if (!photo) formData.append('removePhoto', 'true')
+      const { user } = await updateProfileApi(formData)
+      setAuth(user)
+      close()
+      toast.success('Profile photo updated')
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to update profile photo.')
+    } finally {
+      setSaving(false)
+    }
+  }
   return (
     <div className="stack">
       <div className="profile-picture mx-auto">
-        <Avatar name={customer.name} photo={photo} />
+        <Avatar name={useShop.getState().authUser?.name || 'User'} photo={photo} />
       </div>
       <label className="grid min-w-0 gap-2 text-sm font-semibold">
         Choose a photo
@@ -43,11 +61,11 @@ function PhotoEditor({ customer, initial, close }) {
           type="file"
           className="w-full text-sm font-normal file:mr-3 file:cursor-pointer file:bg-accent file:text-primary file:rounded-md file:px-3 file:py-2"
           accept="image/jpeg,image/png,image/webp"
-          disabled={busy}
+          disabled={busy || saving}
           onChange={upload}
         />
       </label>
-      <p className="text-sm">JPG, PNG or WebP up to 8 MB. Saved in this browser only.</p>
+      <p className="text-sm">JPG, PNG or WebP up to 8 MB.</p>
       {error && (
         <span role="alert" className="text-sm text-red-700">
           {error}
@@ -55,20 +73,16 @@ function PhotoEditor({ customer, initial, close }) {
       )}
       <div className="between flex-wrap">
         {photo && (
-          <Button variant="ghost" disabled={busy} onClick={remove}>
+          <Button variant="ghost" disabled={busy || saving} onClick={remove}>
             Remove photo
           </Button>
         )}
         <Button
           className="ml-auto"
-          disabled={busy || initial === photo}
-          onClick={() => {
-            save('customers', { ...customer, photo })
-            close()
-            toast.success('Profile photo updated')
-          }}
+          disabled={busy || saving || initial === photo}
+          onClick={savePhoto}
         >
-          Save photo
+          {saving ? 'Uploading…' : 'Save photo'}
         </Button>
       </div>
     </div>
@@ -138,7 +152,7 @@ export default function ProfileHeader({ customer, tab }) {
         ))}
       </nav>
       <Modal open={editing} title="Profile photo" onClose={() => edit(false)}>
-        {editing && <PhotoEditor initial={photo} customer={customer} close={() => edit(false)} />}
+        {editing && <PhotoEditor initial={photo} close={() => edit(false)} />}
       </Modal>
     </>
   )

@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { FormProvider, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
-import { Button, More, Modal, Empty, Status } from '@/components/common/Shared'
+import { Button, More, Modal, Empty, Status, Skeleton } from '@/components/common/Shared'
 import ProfileHeader from '@/components/customer/ProfileHeader'
 import ProfileForm from '@/components/customer/ProfileForm'
 import '@/styles/profile.css'
@@ -35,7 +35,7 @@ const tabs = {
 }
 
 function AccountSettings({ customer }) {
-  const { subscribers, patch } = useShop()
+  const { subscribers, patch, clearAuth } = useShop()
   const email = customer.email.toLowerCase()
   const subscribed = subscribers.includes(email)
   return (
@@ -66,7 +66,7 @@ function AccountSettings({ customer }) {
       <More to="/wishlist">Wishlist</More>
       <More to="/account/addresses">Manage saved addresses</More>
       <hr />
-      <Button className="self-start" variant="outline" onClick={() => patch({ session: null })}>
+      <Button className="self-start" variant="outline" onClick={() => clearAuth()}>
         Sign out
       </Button>
     </div>
@@ -104,6 +104,7 @@ export default function Account() {
     location = useLocation()
   const [edit, setEdit] = useState(null)
   const startedSignedIn = useRef(!!customer)
+  if (!state.authReady) return <Skeleton />
   // Signing out updates the store before navigation completes. Don't reopen sign-in.
   if (!customer && startedSignedIn.current) return <Navigate to="/" replace />
   if (!customer) return <Navigate to="/login" state={{ from: location.pathname }} replace />

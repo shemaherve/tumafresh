@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Button, Modal, Search, Select, Confirm, Status } from '@/components/common/Shared'
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons'
+import { Button, Modal, Search, Select, Confirm, Status, Icon } from '@/components/common/Shared'
 import { FilterTable, Table, Dates, Tool, Stat, statusColumn, guarded } from '@/components/admin/Shared'
 import { useShop } from '@/stores/shop'
 import { stages, methods, transactionsFor, paymentStates } from '@/services/orderService'
@@ -17,12 +18,21 @@ export function Orders() {
   }))
   const order = rows.find((o) => o.id === params.get('view'))
   const closed = ['Cancelled', 'Delivered'].includes(order?.status)
-  const next = stages[stages.indexOf(order?.status) + 1]
+  const next =
+    order?.status === 'Not delivered'
+      ? 'Out for delivery'
+      : stages[stages.indexOf(order?.status) + 1]
   function progress(status) {
     guarded(() => {
       state.progress(order.id, status)
       confirm(false)
       toast.success('Order updated')
+    })
+  }
+  function approve() {
+    guarded(() => {
+      state.approveOrder(order.id)
+      toast.success('Payment approved and order confirmed')
     })
   }
   return (
@@ -31,7 +41,7 @@ export function Orders() {
         rows={rows}
         search="Order or customer"
         filters={[
-          ['status', 'Order status', [...stages, 'Cancelled']],
+          ['status', 'Order status', [...stages, 'Not delivered', 'Cancelled']],
           ['payment', 'Payment status', paymentStates],
           ['delivery', 'Delivery method', ['Pickup', 'Delivery']],
         ]}
@@ -47,6 +57,7 @@ export function Orders() {
           ['Customer', 'name'],
           ['Date', (o) => dateText(o.date)],
           ['Method', 'delivery'],
+          ['Moto #', (o) => (o.motoNumber ? <span className="font-mono font-semibold">{o.motoNumber}</span> : '—')],
           ['Total', (o) => money(o.total)],
           ['Payment', (o) => <Status>{o.payment}</Status>],
           statusColumn,
@@ -56,13 +67,39 @@ export function Orders() {
       <Modal title="Order details" open={order} onClose={() => set({})} wide>
         {order && (
           <div className="stack">
+            {order.status === 'Order confirmed' && (
+              <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 flex items-center justify-between flex-wrap gap-2 text-emerald-950">
+                <span className="flex items-center gap-2 font-semibold text-sm">
+                  <Icon icon={faCircleCheck} className="text-emerald-700" />
+                  Order confirmed
+                </span>
+                {order.delivery === 'Delivery' && (
+                  <Link className="more text-xs" to={'/admin/delivery?view=' + order.id}>
+                    Go to Delivery to place moto #
+                  </Link>
+                )}
+              </div>
+            )}
             <Receipt order={order} />
             <div className="flex flex-wrap gap-2 print:hidden">
               {!closed && (
                 <>
-                  <Button onClick={() => progress(next)}>
-                    {next === stages[1] ? 'Confirm order' : 'Mark as ' + next}
-                  </Button>
+                  {order.status === stages[0] ? (
+                    <Button onClick={approve}>Approve &amp; Confirm order</Button>
+                  ) : (
+                    next && (
+                      <Button onClick={() => progress(next)}>
+                        Mark as {next}
+                      </Button>
+                    )
+                  )}
+                  {order.delivery === 'Delivery' && order.status !== stages[0] && (
+                    <Button asChild variant="outline">
+                      <Link to={'/admin/delivery?view=' + order.id}>
+                        {order.motoNumber ? 'Update moto #' : 'Place moto #'}
+                      </Link>
+                    </Button>
+                  )}
                   <Button variant="destructive" onClick={() => confirm(true)}>
                     Cancel order
                   </Button>
@@ -204,13 +241,38 @@ export function Transactions({ module }) {
             <p>
               {view.name} · {dateText(view.date)}
               <br />
-              {view.method} · Simulated
+              {view.method}
+              {view.payerPhone ? ' · Paid from ' + view.payerPhone : ''}
             </p>
+            {view.receiptImage && (
+              <div className="grid gap-1.5">
+                <span className="text-xs font-medium text-dim">Uploaded payment receipt</span>
+                <img
+                  src={view.receiptImage}
+                  alt={'Payment receipt for ' + view.order}
+                  className="max-h-56 w-auto rounded border object-contain bg-muted"
+                />
+              </div>
+            )}
+            {view.status === 'Pending' && (
+              <Button
+                type="button"
+                onClick={() => {
+                  guarded(() => {
+                    state.approveOrder(view.order)
+                    set({})
+                    toast.success('Payment approved and order confirmed')
+                  })
+                }}
+              >
+                Approve payment &amp; Confirm order
+              </Button>
+            )}
             <label>
               Payment status
               <Select name="payment" defaultValue={view.status} options={paymentStates} />
             </label>
-            <Button>Save payment status</Button>
+            <Button variant="outline">Save payment status</Button>
           </form>
         )}
       </Modal>

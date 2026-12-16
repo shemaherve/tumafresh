@@ -1,5 +1,11 @@
 import { Link, useParams, useNavigate } from 'react-router-dom'
-import { faCheck, faCircleCheck } from '@fortawesome/free-solid-svg-icons'
+import { toast } from 'sonner'
+import {
+  faCheck,
+  faCircleCheck,
+  faCircleXmark,
+  faMotorcycle,
+} from '@fortawesome/free-solid-svg-icons'
 import { useShop } from '@/stores/shop'
 import { stages } from '@/services/orderService'
 import { Button, Input, More, Empty, Status, Icon } from '@/components/common/Shared'
@@ -7,6 +13,8 @@ import { Summary } from './Cart'
 import { dateText, formatAddress } from '@/utils/format'
 export function Receipt({ order: o }) {
   const payment = useShop((s) => s.transactions.find((t) => t.order === o.id))
+  const receiptImage = payment?.receiptImage || o.receiptImage
+  const payerPhone = payment?.payerPhone || o.paymentPhone
   return (
     <div className="panel stack receipt">
       <div className="between flex-wrap">
@@ -27,20 +35,58 @@ export function Receipt({ order: o }) {
         <br />
         {o.instructions}
       </p>
+      {o.motoNumber && (
+        <div className="rounded-lg border border-primary/25 bg-accent/60 px-3 py-2 flex items-center gap-2 text-sm">
+          <Icon icon={faMotorcycle} className="text-primary" />
+          <span>
+            Assigned moto number: <b className="font-mono text-foreground">{o.motoNumber}</b>
+          </span>
+        </div>
+      )}
       <Summary order={o} />
-      <div className="between">
-        <span>{o.method}</span>
+      <div className="between flex-wrap">
+        <span>
+          {o.method}
+          {payerPhone ? ' · ' + payerPhone : ''}
+        </span>
         <Status>{payment?.status}</Status>
       </div>
-      <small>Demo receipt · {payment?.id}</small>
+      {receiptImage && (
+        <div className="grid gap-2">
+          <small className="text-dim font-medium">Payment screenshot / receipt</small>
+          <img
+            src={receiptImage}
+            alt={'Payment receipt for ' + o.id}
+            className="max-h-48 w-auto rounded border object-contain bg-muted self-start"
+          />
+        </div>
+      )}
+      <small>Order receipt · {payment?.id}</small>
     </div>
   )
 }
 export default function Tracking({ confirmation = false }) {
   const { ref } = useParams(),
     navigate = useNavigate()
-  const order = useShop((s) => s.orders.find((o) => o.id === ref))
+  const state = useShop()
+  const order = state.orders.find((o) => o.id === ref)
+  const payment = state.transactions.find((t) => t.order === ref)
   const position = stages.indexOf(order?.status)
+  const canConfirmDelivery =
+    order &&
+    (order.status === 'Out for delivery' ||
+      (order.motoNumber && !['Pending', 'Cancelled', 'Delivered', 'Not delivered'].includes(order.status)))
+
+  function handleConfirmDelivery(delivered) {
+    try {
+      state.confirmDelivery(order.id, delivered)
+      if (delivered) toast.success('Order marked as delivered. Thank you!')
+      else toast.error('Order marked as not delivered. Our team has been notified.')
+    } catch (e) {
+      toast.error(e.message)
+    }
+  }
+
   return (
     <div className="wrap page max-w-3xl">
       {confirmation && order ? (
@@ -80,10 +126,31 @@ export default function Tracking({ confirmation = false }) {
               TF-1033
             </Link>
           </p>
+          {order && order.status === 'Pending' && !order.receiptImage && payment?.status === 'Pending' && (
+            <div className="panel mb-5 between flex-wrap border-amber-300 bg-amber-50/70">
+              <div className="text-sm">
+                <b className="text-amber-950 block">Payment proof pending</b>
+                <span>Complete your payment and upload a receipt screenshot to verify this order.</span>
+              </div>
+              <Button asChild size="sm">
+                <Link to={'/checkout/payment?orderId=' + encodeURIComponent(order.id)}>
+                  Complete payment
+                </Link>
+              </Button>
+            </div>
+          )}
           {order && (
             <ol className="panel mb-5">
               {order.status === 'Cancelled' ? (
                 <li className="text-red-700 font-bold">Order cancelled</li>
+              ) : order.status === 'Not delivered' ? (
+                <li className="text-red-700 font-bold flex items-center gap-2">
+                  <Icon icon={faCircleXmark} />
+                  <span>
+                    Marked as not delivered — our delivery team has been notified
+                    {order.motoNumber ? ' (Moto: ' + order.motoNumber + ')' : ''}.
+                  </span>
+                </li>
               ) : (
                 stages.map((stage, i) => (
                   <li
@@ -107,6 +174,42 @@ export default function Tracking({ confirmation = false }) {
                 ))
               )}
             </ol>
+          )}
+          {order && (order.motoNumber || canConfirmDelivery) && (
+            <div className="panel mb-5 stack border-primary/30 bg-accent/40">
+              {order.motoNumber && (
+                <div className="flex items-center gap-3">
+                  <span className="size-10 rounded-full bg-primary text-white grid place-items-center shrink-0">
+                    <Icon icon={faMotorcycle} />
+                  </span>
+                  <div>
+                    <span className="text-xs uppercase tracking-wider text-dim block font-semibold">
+                      Delivery rider moto number
+                    </span>
+                    <strong className="text-xl font-mono text-foreground">{order.motoNumber}</strong>
+                  </div>
+                </div>
+              )}
+              {canConfirmDelivery && (
+                <div className="pt-2 border-t flex items-center justify-between flex-wrap gap-3">
+                  <span className="text-sm font-medium text-foreground">
+                    Did you receive your order?
+                  </span>
+                  <div className="flex gap-2 flex-wrap">
+                    <Button type="button" onClick={() => handleConfirmDelivery(true)}>
+                      <Icon icon={faCheck} /> Mark as Delivered
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      onClick={() => handleConfirmDelivery(false)}
+                    >
+                      <Icon icon={faCircleXmark} /> Mark as Not Delivered
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </>
       )}

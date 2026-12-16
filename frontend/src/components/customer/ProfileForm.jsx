@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { faFloppyDisk } from '@fortawesome/free-regular-svg-icons'
 import { Button, Field, Icon } from '@/components/common/Shared'
+import { updateProfileApi } from '@/services/authService'
 import { useShop } from '@/stores/shop'
 import { toast } from 'sonner'
 import { profilePhone } from './Forms'
@@ -39,24 +40,23 @@ export default function ProfileForm({ customer }) {
       emergencyPhone: customer.emergencyPhone || '',
     },
   })
-  function save(values) {
+  async function save(values) {
     const { firstName, lastName } = values
     const email = values.email.toLowerCase()
     if (!email && customer.email)
       return setError('email', { message: 'Enter your email address.' }, { shouldFocus: true })
-    if (
-      email &&
-      [...state.users, ...state.customers].some(
-        (u) => u.id !== customer.id && u.email.toLowerCase() === email,
-      )
-    ) {
-      return setError('email', { message: 'This email is already in use.' }, { shouldFocus: true })
+    try {
+      const name = [firstName, lastName].filter(Boolean).join(' ')
+      const { user } = await updateProfileApi({ ...values, email, name })
+      state.setAuth(user)
+      reset(values)
+      toast.success('Profile changes saved')
+    } catch (error) {
+      const data = error.response?.data
+      const message = data?.message || 'Unable to save profile changes.'
+      if (data?.field) setError(data.field, { message }, { shouldFocus: true })
+      else toast.error(message)
     }
-    const name = [firstName, lastName].filter(Boolean).join(' ')
-    const username = customer.username || customer.email.split('@')[0]
-    state.save('customers', { ...customer, ...values, name, username })
-    reset(values)
-    toast.success('Profile changes saved')
   }
 
   function field(name, label, type = 'text', autoComplete = 'off') {

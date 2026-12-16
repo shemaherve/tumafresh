@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { faTrash } from '@fortawesome/free-solid-svg-icons'
 import { useShop } from '@/stores/shop'
-import { Button, Field, Select, Modal } from '@/components/common/Shared'
+import { Button, Confirm, Field, Icon, Select, Modal } from '@/components/common/Shared'
 import { FilterTable, Tool } from '@/components/admin/Shared'
 import ImageUpload from '@/components/common/ImageUpload'
 import { id, money, image } from '@/utils/format'
@@ -30,6 +31,7 @@ export function Directory({ module }) {
     rows = state[module],
     item = rows.find((r) => r.id === params.get('view'))
   const [images, setImages] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
   const photos = images ?? (item?.image ? [item.image] : [])
   const orders = state.orders.filter((o) => o.customer === item?.id)
   const close = () => {
@@ -92,9 +94,36 @@ export function Directory({ module }) {
   columns.push([
     'Action',
     (r) => (
-      <Tool onClick={() => set({ view: r.id })}>{module === 'customers' ? 'Details' : 'Edit'}</Tool>
+      <div className="flex items-center gap-2">
+        <Tool onClick={() => set({ view: r.id })}>{module === 'customers' ? 'Details' : 'Edit'}</Tool>
+        {module === 'categories' && (
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            title="Delete category"
+            onClick={() => setDeleteTarget(r)}
+          >
+            <Icon icon={faTrash} />
+          </Button>
+        )}
+      </div>
     ),
   ])
+  const linkedProducts = deleteTarget
+    ? state.products.filter((p) => p.category === deleteTarget.id).length
+    : 0
+  function confirmDeleteCategory() {
+    if (!deleteTarget) return
+    state.patch({
+      categories: state.categories.filter((c) => c.id !== deleteTarget.id),
+      products: state.products.map((p) =>
+        p.category === deleteTarget.id ? { ...p, category: '' } : p,
+      ),
+    })
+    setDeleteTarget(null)
+    toast.success('Category deleted')
+  }
   return (
     <div className="stack">
       <FilterTable
@@ -164,6 +193,16 @@ export function Directory({ module }) {
           <Button>Save {label}</Button>
         </form>
       </Modal>
+      <Confirm
+        title={deleteTarget ? 'Delete category ' + deleteTarget.name + '?' : ''}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteCategory}
+      >
+        {linkedProducts > 0
+          ? linkedProducts +
+            ' product(s) currently belong to this category and will become uncategorized.'
+          : 'This category will be removed from the storefront.'}
+      </Confirm>
     </div>
   )
 }

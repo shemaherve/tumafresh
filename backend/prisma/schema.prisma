@@ -1,0 +1,50 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  CLERK
+}
+
+model User {
+  id             String    @id @default(cuid())
+  name           String
+  firstName      String?
+  lastName       String?
+  username       String    @unique
+  email          String?   @unique
+  phone          String
+  country        String    @default("Rwanda")
+  photoUrl       String?
+  photoPublicId  String?
+  passwordHash   String
+  role           UserRole  @default(CUSTOMER)
+  adminRoleId    String?
+  emergencyName  String?
+  relationship   String?
+  emergencyPhone String?
+  addresses      Address[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model Address {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  province  String
+  district  String
+  sector    String
+  cell      String?
+  village   String?
+  address   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

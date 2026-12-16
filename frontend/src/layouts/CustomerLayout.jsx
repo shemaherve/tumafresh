@@ -13,18 +13,19 @@ import {
 import { faHeart } from '@fortawesome/free-regular-svg-icons'
 import ProfileMenu from '@/components/customer/ProfileMenu'
 import { Icon, Logo, Modal, Field, Button, Select } from '@/components/common/Shared'
-import { useShop, useCustomer, useWishlist } from '@/stores/shop'
+import { useShop, useCustomer, useAdminUser, useWishlist } from '@/stores/shop'
 import { money } from '@/utils/format'
 function Header() {
-  const { categories, cart, location, patch, settings, session, users } = useShop(),
+  const { categories, cart, location, patch, settings } = useShop(),
     wishes = useWishlist(),
-    customer = useCustomer()
+    customer = useCustomer(),
+    admin = useAdminUser()
   const [dialog, setDialog] = useState('')
   const [drop, setDrop] = useState(false)
   const navigate = useNavigate(),
     route = useLocation()
   const count = Object.values(cart).reduce((a, b) => a + b, 0)
-  const account = customer ? '/account' : users.some((u) => u.id === session) ? '/admin' : '/login'
+  const account = customer ? '/account' : admin ? '/admin' : '/login'
   const close = () => setDialog('')
   const links = (
     <>

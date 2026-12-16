@@ -45,6 +45,8 @@ export function orderSeed(catalog) {
         batch: catalog.batches.find((b) => b.product === item.id).id,
         qty: item.qty,
       }))
+    if (status === 'Out for delivery' || status === 'Delivered')
+      order.motoNumber = 'RA ' + (410 + i) + ' B'
     state.orders.unshift(order)
     state.transactions.unshift({ id: 'TX-' + (8101 + i), order: ref, status: payment })
   }

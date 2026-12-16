@@ -1,4 +1,4 @@
-import { Link, NavLink, useParams, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Navigate, useParams, useNavigate, useLocation } from 'react-router-dom'
 import { lazy, useEffect, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import {
@@ -16,61 +16,97 @@ import {
   faTriangleExclamation,
   faCalendarDays,
   faTruck,
+  faMotorcycle,
   faCreditCard,
   faWallet,
   faChartColumn,
   faUsers,
   faUserShield,
+  faUserGear,
   faGear,
   faChevronDown,
+  faChevronRight,
   faXmark,
 } from '@fortawesome/free-solid-svg-icons'
-import { Logo, Icon, Crumbs, Search, Modal, Empty, Button, Failure } from '@/components/common/Shared'
+import { Logo, Icon, Crumbs, Search, Modal, Empty, Button, Failure, Skeleton } from '@/components/common/Shared'
 import { matches } from '@/utils/format'
-import { useShop } from '@/stores/shop'
+import { useShop, useAdminUser } from '@/stores/shop'
 import Products from '@/pages/admin/Products'
 import Inventory from '@/pages/admin/Inventory'
 import { Orders, Transactions, Reports } from '@/pages/admin/Commerce'
+import Delivery from '@/pages/admin/Delivery'
+import Users from '@/pages/admin/Users'
+import AdminProfile from '@/pages/admin/Profile'
 import { Directory, Settings } from '@/pages/admin/Directory'
 import '@/styles/admin.css'
 const Dashboard = lazy(() => import('@/pages/admin/Dashboard'))
 const mobileScreen = window.matchMedia('(max-width: 900px)')
 const sections = [
-  ['Overview', [['', 'Dashboard', faChartLine, Dashboard]]],
   [
-    'Commerce',
+    'Overview',
+    faChartLine,
     [
-      ['products', 'Products', faAppleWhole, Products],
-      ['categories', 'Categories', faList, Directory],
-      ['orders', 'Orders', faReceipt, Orders],
-      ['customers', 'Customers', faPeopleGroup, Directory],
+      ['', 'Dashboard', faChartLine, Dashboard, 'Overview'],
+      ['reports', 'Sales reports', faChartColumn, Reports, 'Finance'],
+    ],
+  ],
+  [
+    'Catalog',
+    faAppleWhole,
+    [
+      ['products', 'Products', faAppleWhole, Products, 'Commerce'],
+      ['categories', 'Categories', faList, Directory, 'Commerce'],
+    ],
+  ],
+  [
+    'Orders & Delivery',
+    faReceipt,
+    [
+      ['orders', 'Orders', faReceipt, Orders, 'Commerce'],
+      ['delivery', 'Delivery & Moto', faMotorcycle, Delivery, 'Commerce'],
     ],
   ],
   [
     'Inventory',
+    faBoxesStacked,
     [
-      ['inventory', 'Stock overview', faBoxesStacked, Inventory],
-      ['stock-in', 'Stock in', faArrowDown, Inventory],
-      ['stock-out', 'Stock out', faArrowUp, Inventory],
-      ['low-stock', 'Low-stock alerts', faTriangleExclamation, Inventory],
-      ['expiring', 'Expiring products', faCalendarDays, Inventory],
-      ['suppliers', 'Suppliers', faTruck, Directory],
+      ['inventory', 'Stock overview', faBoxesStacked, Inventory, 'Inventory'],
+      ['stock-in', 'Stock in', faArrowDown, Inventory, 'Inventory'],
+      ['stock-out', 'Stock out', faArrowUp, Inventory, 'Inventory'],
+    ],
+  ],
+  [
+    'Alerts & Supply',
+    faTriangleExclamation,
+    [
+      ['low-stock', 'Low-stock alerts', faTriangleExclamation, Inventory, 'Inventory'],
+      ['expiring', 'Expiring products', faCalendarDays, Inventory, 'Inventory'],
+      ['suppliers', 'Suppliers', faTruck, Directory, 'Inventory'],
     ],
   ],
   [
     'Finance',
+    faWallet,
     [
-      ['transactions', 'Transactions', faCreditCard, Transactions],
-      ['payments', 'Payments', faWallet, Transactions],
-      ['reports', 'Sales reports', faChartColumn, Reports],
+      ['transactions', 'Transactions', faCreditCard, Transactions, 'Finance'],
+      ['payments', 'Payments', faWallet, Transactions, 'Finance'],
     ],
   ],
   [
-    'Administration',
+    'Users & Access',
+    faUsers,
     [
-      ['users', 'Users', faUsers, Directory],
-      ['roles', 'Roles and permissions', faUserShield, Directory],
-      ['settings', 'Settings', faGear, Settings],
+      ['customers', 'Customers', faPeopleGroup, Directory, 'Commerce'],
+      ['users', 'Registered users', faUsers, Users, 'Administration'],
+      ['roles', 'Roles & permissions', faUserShield, Directory, 'Administration'],
+    ],
+  ],
+  [
+    'Profile',
+    faUserGear,
+    [
+      ['profile', 'My profile', faUserGear, AdminProfile, 'Profile'],
+      ['settings', 'Store settings', faGear, Settings, 'Administration'],
     ],
   ],
 ]
@@ -102,15 +138,17 @@ function MobileSidebar({ open, onOpenChange, children }) {
 
 export default function AdminLayout() {
   const { module = '' } = useParams(),
-    navigate = useNavigate()
+    navigate = useNavigate(),
+    location = useLocation()
   const state = useShop(),
-    { session, users, roles, notifications, patch } = state
-  const user = users.find((u) => u.id === session) || users.find((u) => u.id === 'AD-1')
+    { roles, notifications, patch, authReady, clearAuth } = state
+  const user = useAdminUser()
   const [collapsed, collapse] = useState(false),
     [mobile, setMobile] = useState(mobileScreen.matches),
     [sidebarOpen, setSidebarOpen] = useState(false),
     [dialog, open] = useState(''),
-    [query, setQuery] = useState('')
+    [query, setQuery] = useState(''),
+    [openGroups, setOpenGroups] = useState({})
   useEffect(() => {
     function changeLayout(event) {
       setMobile(event.matches)
@@ -119,36 +157,74 @@ export default function AdminLayout() {
     mobileScreen.addEventListener('change', changeLayout)
     return () => mobileScreen.removeEventListener('change', changeLayout)
   }, [])
-  const allowed = sections.filter(
-    ([group]) =>
-      group === 'Overview' || roles.find((r) => r.id === user.role)?.permissions.includes(group),
-  )
-  const pages = allowed.flatMap(([, links]) => links),
+  if (!authReady) return <Skeleton />
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />
+  const userPermissions = roles.find((r) => r.id === user.role)?.permissions || []
+  const allowed = sections
+    .map(([title, icon, links]) => [
+      title,
+      icon,
+      links.filter(
+        ([, , , , perm]) =>
+          perm === 'Overview' || perm === 'Profile' || userPermissions.includes(perm),
+      ),
+    ])
+    .filter(([, , links]) => links.length > 0)
+  const pages = allowed.flatMap(([, , links]) => links),
     route = pages.find(([path]) => path === module)
   const close = () => {
     open('')
     setQuery('')
   }
+  const toggleGroup = (title) => {
+    if (collapsed && !mobile) {
+      collapse(false)
+      setOpenGroups((prev) => ({ ...prev, [title]: true }))
+      return
+    }
+    setOpenGroups((prev) => ({ ...prev, [title]: !prev[title] }))
+  }
   const sidebar = (
     <nav className="side-nav" aria-label="Administration">
-      {allowed.map(([title, links]) => (
-        <div key={title}>
-          <h3>{title}</h3>
-          {links.map(([path, name, icon]) => (
-            <NavLink
-              key={path}
-              title={name}
-              aria-label={name}
-              end
-              to={'/admin' + (path ? '/' + path : '')}
-              onClick={() => setSidebarOpen(false)}
+      {allowed.map(([title, groupIcon, links]) => {
+        const hasActive = links.some(([path]) => path === module)
+        const expanded = openGroups[title] ?? hasActive
+        return (
+          <div key={title} className="side-nav-group">
+            <button
+              type="button"
+              className={'side-nav-trigger ' + (hasActive ? 'has-active' : '')}
+              aria-expanded={expanded}
+              title={title}
+              onClick={() => toggleGroup(title)}
             >
-              <Icon icon={icon} />
-              <span>{name}</span>
-            </NavLink>
-          ))}
-        </div>
-      ))}
+              <Icon icon={groupIcon} />
+              <span>{title}</span>
+              <Icon
+                icon={expanded ? faChevronDown : faChevronRight}
+                className="side-nav-chevron"
+              />
+            </button>
+            {expanded && (
+              <div className="side-subnav">
+                {links.map(([path, name, icon]) => (
+                  <NavLink
+                    key={path}
+                    title={name}
+                    aria-label={name}
+                    end
+                    to={'/admin' + (path ? '/' + path : '')}
+                    onClick={() => setSidebarOpen(false)}
+                  >
+                    <Icon icon={icon} />
+                    <span>{name}</span>
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
     </nav>
   )
   const results = pages
@@ -222,25 +298,36 @@ export default function AdminLayout() {
               aria-expanded={dialog === 'profile'}
               aria-label="Administrator profile"
             >
-              <b className="avatar">
-                {user.name
-                  .split(' ')
-                  .map((n) => n[0])
-                  .join('')
-                  .slice(0, 2)}
-              </b>
+              {user.photo ? (
+                <img src={user.photo} alt={user.name} className="avatar object-cover" />
+              ) : (
+                <b className="avatar">
+                  {user.name
+                    .split(' ')
+                    .map((n) => n[0])
+                    .join('')
+                    .slice(0, 2)}
+                </b>
+              )}
               <span className="hidden sm:block">{user.name}</span>
               <Icon icon={faChevronDown} />
             </button>
             {dialog === 'profile' && (
               <div className="dropdown right-0 left-auto!">
                 <small className="block p-2">{user.email}</small>
-                <Link to="/">Storefront</Link>
-                <Link to="/login">Switch demo account</Link>
+                <Link to="/admin/profile" onClick={close}>
+                  My profile
+                </Link>
+                <Link to="/" onClick={close}>
+                  Storefront
+                </Link>
+                <Link to="/login" onClick={close}>
+                  Switch account
+                </Link>
                 <button
                   className="p-2"
-                  onClick={() => {
-                    patch({ session: null })
+                  onClick={async () => {
+                    await clearAuth()
                     navigate('/login')
                   }}
                 >
@@ -256,7 +343,7 @@ export default function AdminLayout() {
         <main className="admin-content">
           <Crumbs
             items={[
-              [session === user.id ? 'Administration' : 'Demo administration', '/admin'],
+              ['Administration', '/admin'],
               [route?.[1] || 'Unavailable'],
             ]}
           />

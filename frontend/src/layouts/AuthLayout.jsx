@@ -10,13 +10,12 @@ import { Button, Icon, Logo } from '@/components/common/Shared'
 import { AuthField, SignUpDetails } from '@/components/customer/AuthFields'
 import { useProfilePhoto } from '@/hooks/useProfilePhoto'
 import { contact, required, profilePhone } from '@/components/customer/Forms'
-import { findDemoUser, login } from '@/services/authService'
+import { signInApi, signUpApi } from '@/services/authService'
 import { useShop } from '@/stores/shop'
-import { id } from '@/utils/format'
 import '@/styles/auth.css'
 
 const signIn = z.object({
-  username: z.string().trim().min(1, 'Enter your username.'),
+  username: z.string().trim().min(1, 'Enter your username or email.'),
   password: z.string().min(1, 'Enter your password.'),
 })
 const details = z.object({
@@ -25,6 +24,7 @@ const details = z.object({
     .string()
     .trim()
     .regex(/^[a-zA-Z0-9._-]{3,32}$/, 'Use 3–32 letters, numbers, dots, hyphens or underscores.'),
+  email: z.string().trim().email('Enter a valid email address.').or(z.literal('')),
   phone: profilePhone,
   country: required,
 })
@@ -38,6 +38,7 @@ const signUp = details
     message: 'Passwords do not match.',
   })
 const reset = contact.pick({ email: true })
+const step1Fields = new Set(['name', 'username', 'email', 'phone', 'country'])
 
 function AuthForm({ mode }) {
   const state = useShop()
@@ -48,7 +49,10 @@ function AuthForm({ mode }) {
   const picture = useProfilePhoto()
   const [step, setStep] = useState(1)
   const schema = forgot ? reset : !signup ? signIn : step === 1 ? details : signUp
-  const form = useForm({ resolver: zodResolver(schema), defaultValues: { country: 'Rwanda' } })
+  const form = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: { country: 'Rwanda', email: '' },
+  })
   const title = forgot
     ? 'Reset password'
     : !signup
@@ -57,7 +61,7 @@ function AuthForm({ mode }) {
         ? 'Create account'
         : 'Set your password'
   const subtitle = forgot
-    ? 'Enter the email linked to your demo account.'
+    ? 'Enter the email linked to your account.'
     : !signup
       ? 'Welcome back to TumaFresh.'
       : step === 1
@@ -70,54 +74,61 @@ function AuthForm({ mode }) {
     setFocus(forgot ? 'email' : !signup ? 'username' : step === 1 ? 'name' : 'password')
   }, [step, signup, forgot, setFocus])
 
-  function submit(values) {
+  async function submit(values) {
     if (forgot) {
-      toast.success('Simulated reset complete. Use Fresh123 to sign in. No email was sent.')
+      toast.info('Contact TumaFresh support to reset your password.')
       navigate('/login', { replace: true, state: location.state })
       return
     }
-    let user
     if (signup) {
-      if (findDemoUser(state, values.username)) {
-        setStep(1)
-        form.setError('username', { message: 'This username is already in use.' })
-        return
-      }
       if (step === 1) {
         setStep(2)
         return
       }
-      // Keep just the demo profile in browser storage, excluding both password fields.
-      const { name, username, phone, country } = values
-      user = {
-        id: id('CU'),
-        name,
-        username,
-        phone,
-        country,
-        photo: picture.photo,
-        email: '',
-        addresses: [],
-      }
-      state.save('customers', user)
-    } else {
       try {
-        user = login(state, values.username, values.password)
+        const body = new FormData()
+        body.append('name', values.name)
+        body.append('username', values.username)
+        if (values.email) body.append('email', values.email)
+        body.append('phone', values.phone)
+        body.append('country', values.country)
+        body.append('password', values.password)
+        if (picture.file) body.append('photo', picture.file)
+
+        const { user, token } = await signUpApi(body)
+        state.setAuth(user, token)
+        toast.success('Account created! Welcome to TumaFresh.')
+        navigate(user.isAdmin ? '/admin' : '/', { replace: true })
       } catch (error) {
-        form.setError('password', { message: error.message })
-        return
+        const data = error.response?.data
+        const message = data?.message || 'Unable to create account.'
+        if (data?.field) {
+          if (step1Fields.has(data.field)) setStep(1)
+          form.setError(data.field, { message })
+        } else {
+          toast.error(message)
+        }
       }
+      return
     }
-    const saved = state.wishes
-    state.patch({
-      session: user.id,
-      wishes: {
-        ...saved,
-        [user.id]: [...new Set([...(saved[user.id] || []), ...(saved.guest || [])])],
-        guest: [],
-      },
-    })
-    navigate(user.role ? '/admin' : location.state?.from || '/account', { replace: true })
+
+    try {
+      const { user, token } = await signInApi({
+        username: values.username,
+        password: values.password,
+      })
+      state.setAuth(user, token)
+      toast.success('Signed in as ' + user.name)
+      if (user.isAdmin) {
+        navigate('/admin', { replace: true })
+      } else {
+        navigate(location.state?.from || location.state?.background || '/', { replace: true })
+      }
+    } catch (error) {
+      const data = error.response?.data
+      const message = data?.message || 'Invalid username or password.'
+      form.setError(data?.field || 'password', { message })
+    }
   }
 
   const switchTo = (path, label) => (
@@ -171,10 +182,6 @@ function AuthForm({ mode }) {
                     autoComplete="new-password"
                     placeholder="Repeat your password"
                   />
-                  <p className="text-sm">
-                    Demo only. Use a sample password. It will not be saved. For later sign-ins, use{' '}
-                    <b>Fresh123</b>.
-                  </p>
                 </>
               )}
             </>
@@ -182,9 +189,9 @@ function AuthForm({ mode }) {
             <>
               <AuthField
                 name="username"
-                label="Username"
+                label="Username or email"
                 autoComplete="username"
-                placeholder="Enter your username"
+                placeholder="Enter your username or email"
               />
               <AuthField
                 name="password"
@@ -201,6 +208,7 @@ function AuthForm({ mode }) {
               <Button
                 type="button"
                 variant="outline"
+                disabled={form.formState.isSubmitting}
                 onClick={() => {
                   form.resetField('password')
                   form.resetField('confirmPassword')
@@ -211,8 +219,18 @@ function AuthForm({ mode }) {
                 Back
               </Button>
             )}
-            <Button className="grow h-12 text-[15px]" type="submit" disabled={picture.busy}>
-              {signup && step === 1 ? 'Continue' : signup ? 'Create account' : title}{' '}
+            <Button
+              className="grow h-12 text-[15px]"
+              type="submit"
+              disabled={picture.busy || form.formState.isSubmitting}
+            >
+              {form.formState.isSubmitting
+                ? 'Please wait…'
+                : signup && step === 1
+                  ? 'Continue'
+                  : signup
+                    ? 'Create account'
+                    : title}{' '}
               <Icon icon={faArrowRight} />
             </Button>
           </div>
@@ -227,14 +245,6 @@ function AuthForm({ mode }) {
           <>New to TumaFresh? {switchTo('/register', 'Sign up')}</>
         )}
       </div>
-      {!signup && !forgot && (
-        <div className="demo-note">
-          <b>Demo accounts</b>
-          <p>
-            Use <b>customer</b> or <b>admin</b> with password <b>Fresh123</b>.
-          </p>
-        </div>
-      )}
     </div>
   )
 }

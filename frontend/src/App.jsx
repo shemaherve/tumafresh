@@ -5,12 +5,14 @@ import Home from './pages/customer/Home'
 import { Skeleton, Failure } from './components/common/Shared'
 import { Categories } from './components/customer/Products'
 import Shop, { Wishlist, Details } from './pages/customer/Shop'
+import { useShop } from './stores/shop'
 const Admin = lazy(() => import('./layouts/AdminLayout'))
 const Auth = lazy(() => import('./layouts/AuthLayout'))
 const authModes = { '/login': 'login', '/register': 'register', '/forgot-password': 'forgot' }
 const Account = lazy(() => import('./pages/customer/Account'))
 const Cart = lazy(() => import('./pages/customer/Cart').then((m) => ({ default: m.Cart })))
 const Checkout = lazy(() => import('./pages/customer/Cart').then((m) => ({ default: m.Checkout })))
+const Payment = lazy(() => import('./pages/customer/Payment'))
 const Tracking = lazy(() => import('./pages/customer/Tracking'))
 class Boundary extends Component {
   state = { error: false }
@@ -27,6 +29,9 @@ export default function App() {
   const background = authMode ? location.state?.background || { pathname: '/' } : location
   const { pathname, hash } = background
   useEffect(() => {
+    useShop.getState().hydrateAuth()
+  }, [])
+  useEffect(() => {
     if (!hash) window.scrollTo(0, 0)
   }, [pathname, hash])
   return (
@@ -42,6 +47,7 @@ export default function App() {
             <Route path="cart" element={<Cart />} />
             <Route path="wishlist" element={<Wishlist />} />
             <Route path="checkout" element={<Checkout />} />
+            <Route path="checkout/payment/:ref?" element={<Payment />} />
             <Route path="track/:ref?" element={<Tracking />} />
             <Route path="confirmation/:ref" element={<Tracking confirmation />} />
             <Route path="account/:tab?/:ref?" element={<Account key={pathname} />} />

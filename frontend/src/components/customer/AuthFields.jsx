@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useFormContext } from 'react-hook-form'
-import { faCamera, faGlobe, faLock, faPhone } from '@fortawesome/free-solid-svg-icons'
+import { faCamera, faEnvelope, faGlobe, faLock, faPhone } from '@fortawesome/free-solid-svg-icons'
 import { faEye, faEyeSlash, faUser } from '@fortawesome/free-regular-svg-icons'
 import { Icon, Input, Select } from '@/components/common/Shared'
 
@@ -102,7 +102,7 @@ function ProfilePicture({ picture }) {
           <p className="text-xs mt-1">
             JPG, PNG or WebP up to 8 MB.
             <br />
-            Saved in this browser only.
+            Stored securely with your profile.
           </p>
         </div>
       </div>
@@ -121,6 +121,14 @@ export function SignUpDetails({ picture }) {
         label="Username"
         placeholder="Choose a username"
         autoComplete="username"
+      />
+      <AuthField
+        name="email"
+        label="Email (optional)"
+        type="email"
+        icon={faEnvelope}
+        placeholder="Enter your email"
+        autoComplete="email"
       />
       <AuthField
         name="phone"

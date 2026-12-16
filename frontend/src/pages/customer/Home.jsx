@@ -169,10 +169,11 @@ export default function Home() {
       <div id="categories">
         <Categories />
       </div>
+      <Shelf title="Newest products" items={products} to="/shop?sort=new" />
       <Shelf
         title="Popular fresh products"
         items={[...products].sort((a, b) => b.popularity - a.popularity)}
-        to="/shop"
+        to="/shop?sort=popular"
       />
       <Shelf title="In season now" items={products.filter((p) => p.seasonal)} to="/shop?sort=seasonal" />
       <section className="wrap promo">

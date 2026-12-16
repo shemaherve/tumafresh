@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Button, Modal, Field, Select, Confirm } from '@/components/common/Shared'
+import { faTrash } from '@fortawesome/free-solid-svg-icons'
+import { Button, Modal, Field, Select, Confirm, Icon } from '@/components/common/Shared'
 import { FilterTable, Tool, ProductName, statusColumn, guarded } from '@/components/admin/Shared'
 import ImageUpload from '@/components/common/ImageUpload'
 import { useCatalog, useShop } from '@/stores/shop'
@@ -61,10 +62,22 @@ function ProductForm({ product = {}, close }) {
       <Field label="Product name" defaultValue={product.name} name="name" required />
       <Field label="SKU" defaultValue={product.sku} name="sku" required />
       <Field label="Category">
-        <Select name="category" required options={categories} defaultValue={product.category} />
+        <Select
+          name="category"
+          required
+          placeholder="Select category"
+          options={categories}
+          defaultValue={product.category ?? categories[0]?.id ?? ''}
+        />
       </Field>
       <Field label="Supplier">
-        <Select name="supplier" options={suppliers} defaultValue={product.supplier} required />
+        <Select
+          name="supplier"
+          placeholder="Select supplier"
+          options={suppliers}
+          defaultValue={product.supplier ?? suppliers[0]?.id ?? ''}
+          required
+        />
       </Field>
       <Field label="Origin" name="origin" defaultValue={product.origin} required />
       <Field
@@ -123,12 +136,27 @@ export default function Products() {
   const [params, set] = useSearchParams()
   const [edit, setEdit] = useState(null),
     [selected, select] = useState([]),
-    [archive, confirm] = useState([])
+    [archive, confirm] = useState([]),
+    [remove, confirmDelete] = useState([])
   const view = items.find((p) => p.id === params.get('view'))
   const rows = items.map((p) => ({ ...p, status: p.active ? 'Active' : 'Archived' }))
+  function deleteProducts() {
+    const ids = new Set(remove)
+    const nextCart = { ...state.cart }
+    for (const key of remove) delete nextCart[key]
+    state.patch({
+      products: state.products.filter((p) => !ids.has(p.id)),
+      batches: state.batches.filter((b) => !ids.has(b.product)),
+      movements: state.movements.filter((m) => !ids.has(m.product)),
+      cart: nextCart,
+    })
+    confirmDelete([])
+    select([])
+    toast.success('Product(s) deleted')
+  }
   const columns = [
     ['Product', (p) => <ProductName product={p} />],
-    ['Category', 'categoryName'],
+    ['Category', (p) => p.categoryName || 'Uncategorized'],
     ['Price', (p) => money(p.price) + ' / ' + p.unit],
     ['Stock', 'stock'],
     statusColumn,
@@ -139,6 +167,15 @@ export default function Products() {
           <Tool onClick={() => set({ view: p.id })}>View</Tool>
           <Tool onClick={() => setEdit(p)}>Edit</Tool>
           {p.active && <Tool onClick={() => confirm([p.id])}>Archive</Tool>}
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            title="Delete product"
+            onClick={() => confirmDelete([p.id])}
+          >
+            <Icon icon={faTrash} />
+          </Button>
         </div>
       ),
     ],
@@ -150,6 +187,7 @@ export default function Products() {
         <Button onClick={() => setEdit({})}>Add product</Button>
       </div>
       <FilterTable
+        key={rows.length}
         rows={rows}
         columns={columns}
         search="Search name or SKU"
@@ -161,9 +199,14 @@ export default function Products() {
         onSelect={select}
         actions={
           !!selected.length && (
-            <Button variant="outline" onClick={() => confirm(selected)}>
-              Archive ({selected.length})
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => confirm(selected)}>
+                Archive ({selected.length})
+              </Button>
+              <Button variant="destructive" onClick={() => confirmDelete(selected)}>
+                Delete ({selected.length})
+              </Button>
+            </div>
           )
         }
       />
@@ -188,7 +231,7 @@ export default function Products() {
               <br />
               {view.stock} available · Minimum {view.minimum}
               <br />
-              {view.origin} · {state.suppliers.find((s) => s.id === view.supplier)?.name}
+              {view.origin} · {state.suppliers.find((s) => s.id === view.supplier)?.name || 'Unassigned'}
             </p>
             <p>{view.storage}</p>
           </div>
@@ -208,6 +251,13 @@ export default function Products() {
       >
         These products will be hidden from the storefront. You can reactivate them by editing their
         availability.
+      </Confirm>
+      <Confirm
+        title={remove.length ? 'Delete ' + remove.length + ' product(s)?' : ''}
+        onClose={() => confirmDelete([])}
+        onConfirm={deleteProducts}
+      >
+        This permanently removes the selected product(s) and their inventory batches.
       </Confirm>
     </div>
   )

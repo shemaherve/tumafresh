@@ -161,7 +161,7 @@ export function Checkout() {
   function submit(values) {
     try {
       const ref = state.placeOrder(pickup ? { ...values, address: settings.pickup } : values)
-      navigate('/confirmation/' + ref, { replace: true })
+      navigate('/checkout/payment?orderId=' + encodeURIComponent(ref), { replace: true })
     } catch (e) {
       toast.error(e.message)
     }
@@ -238,19 +238,10 @@ export function Checkout() {
                 <textarea maxLength={300} className="field" {...form.register('instructions')} />
               </Field>
             </section>
-            <section className="panel stack">
-              <h3>Payment method</h3>
-              {methods.map((m) => (
-                <label key={m}>
-                  <input type="radio" {...form.register('method')} value={m} /> {m}
-                </label>
-              ))}
-              <p>Simulated payment only. No money will be collected.</p>
-            </section>
           </div>
           <aside className="panel">
             <Summary order={{ items, ...totals(items, settings, state.coupon, pickup) }}>
-              <Button disabled={form.formState.isSubmitting}>Place order</Button>
+              <Button disabled={form.formState.isSubmitting}>Proceed to payment</Button>
               <More to="/cart">Review cart</More>
             </Summary>
           </aside>

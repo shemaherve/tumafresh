@@ -62,11 +62,13 @@ export function More({ to, children = 'View all' }) {
   )
 }
 export function Status({ children }) {
-  let color = ['Cancelled', 'Failed', 'Expired', 'Out of stock', 'Archived'].includes(children)
-    ? 'bg-red-50 text-red-800'
+  let color = ['Cancelled', 'Failed', 'Expired', 'Out of stock', 'Archived', 'Not delivered'].includes(children)
+    ? 'bg-red-50 text-red-800 border border-red-200'
     : ['Low stock', 'Pending', 'Order placed', 'Expiring soon'].includes(children)
-      ? 'bg-amber-50 text-amber-900'
-      : 'bg-accent text-primary'
+      ? 'bg-amber-50 text-amber-900 border border-amber-200'
+      : children === 'Order confirmed'
+        ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 font-semibold'
+        : 'bg-accent text-primary'
   return (
     <span className={'rounded px-2 py-1 text-xs font-medium whitespace-nowrap ' + color}>
       {children}

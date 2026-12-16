@@ -6,10 +6,10 @@ import { Grid, Price, Quantity, Shelf, Wish } from '@/components/customer/Produc
 import { useShop, useCatalog, useWishlist } from '@/stores/shop'
 import { money, matches } from '@/utils/format'
 const sortOptions = [
+  ['new', 'Newest products'],
   ['popular', 'Popularity'],
   ['low', 'Lowest price'],
   ['high', 'Highest price'],
-  ['new', 'Newest products'],
   ['seasonal', 'In season'],
   ['sales', 'Best sellers'],
 ].map(([id, name]) => ({ id, name }))
@@ -23,7 +23,7 @@ export default function Shop({ offers = false }) {
     min = '',
     max = '',
     stock = '',
-    sort = 'popular',
+    sort = 'new',
   } = Object.fromEntries(params)
   function update(key, value) {
     const next = new URLSearchParams(params)

@@ -11,6 +11,10 @@ import { orderSeed } from '../src/data/orders.js'
 import {
   totals,
   place,
+  submitPayment,
+  approveOrder,
+  assignMoto,
+  confirmDelivery,
   transition,
   stages,
   methods,
@@ -40,15 +44,16 @@ test('free delivery threshold uses subtotal and discounts are rounded in RWF', (
   assert.equal(price(1255, 'FRESH10', true).total, 1129)
   assert.equal(price(1255, 'INVALID').total, 2755)
 })
-test('checkout snapshots prices, creates a transaction and clears the cart', () => {
+test('checkout snapshots prices, creates a pending transaction and clears the cart', () => {
   const state = ordered()
   assert.deepEqual(state.cart, {})
   assert.equal(state.coupon, '')
+  assert.equal(state.orders[0].status, 'Pending')
   assert.equal(state.orders[0].total, 3660)
   assert.equal(stock(state), stock(fresh()))
   const [tx] = transactionsFor(state)
   assert.equal(tx.order, state.orders[0].id)
-  assert.equal(tx.status, 'Successful')
+  assert.equal(tx.status, 'Pending')
   assert.equal(tx.total, 3660)
   assert.equal(ordered(methods[2]).transactions[0].status, 'Pending')
 })
@@ -75,8 +80,41 @@ test('order confirmation draws from earliest usable batch and cancellation resto
   assert.equal(stock(cancelled), before)
   assert.equal(cancelled.batches.find((b) => b.id === 'first').qty, 1)
   assert.equal(stock(advance(cancelled, 'Cancelled')), before)
-  assert.equal(cancelled.transactions[0].status, 'Successful')
+  assert.equal(cancelled.transactions[0].status, 'Pending')
   assert.throws(() => advance(cancelled, stages[1]))
+})
+test('payment proof submission, admin approval, moto assignment and customer delivery confirmation', () => {
+  let state = ordered()
+  const ref = state.orders[0].id
+  assert.throws(() => submitPayment(state, ref, { method: methods[0], phone: '0788000010' }))
+  state = {
+    ...state,
+    ...submitPayment(state, ref, {
+      method: methods[1],
+      phone: '0788000099',
+      receiptImage: 'data:image/webp;base64,abc',
+    }),
+  }
+  assert.equal(state.orders[0].status, 'Pending')
+  assert.equal(state.orders[0].method, methods[1])
+  assert.equal(state.transactions[0].payerPhone, '0788000099')
+  assert.equal(state.transactions[0].receiptImage, 'data:image/webp;base64,abc')
+  assert.throws(() => assignMoto(state, ref, 'RA 123 B'), /Approve/)
+
+  state = { ...state, ...approveOrder(state, ref) }
+  assert.equal(state.orders[0].status, 'Order confirmed')
+  assert.equal(state.transactions[0].status, 'Successful')
+
+  state = { ...state, ...assignMoto(state, ref, 'ra 123 b') }
+  assert.equal(state.orders[0].motoNumber, 'RA 123 B')
+  assert.equal(state.orders[0].status, 'Out for delivery')
+
+  const notDelivered = { ...state, ...confirmDelivery(state, ref, false) }
+  assert.equal(notDelivered.orders[0].status, 'Not delivered')
+  assert.match(notDelivered.notifications[0].message, /not delivered/)
+
+  const delivered = { ...state, ...confirmDelivery(state, ref, true) }
+  assert.equal(delivered.orders[0].status, 'Delivered')
 })
 test('fulfillment never double deducts or updates payment', () => {
   let state = ordered(methods[2])
