@@ -10,8 +10,13 @@ import { FilterTable, Stat, Tool } from '@/components/admin/Shared'
 import AddressFields, { address } from '@/components/customer/AddressFields'
 import { required } from '@/components/customer/Forms'
 import { addressDefaults } from '@/services/locations'
+import {
+  createSupplierApi,
+  deleteSupplierApi,
+  updateSupplierApi,
+} from '@/services/catalogService'
 import { useShop } from '@/stores/shop'
-import { formatAddress, id } from '@/utils/format'
+import { formatAddress } from '@/utils/format'
 
 const supplierSchema = address.safeExtend({
   name: required,
@@ -47,7 +52,9 @@ function SupplierForm({ item, existing, onSave, onClose }) {
     },
   })
 
-  function submit(values) {
+  const [saving, setSaving] = useState(false)
+
+  async function submit(values) {
     const duplicate = existing.some(
       (s) => s.id !== item?.id && s.name.trim().toLowerCase() === values.name.trim().toLowerCase(),
     )
@@ -57,12 +64,15 @@ function SupplierForm({ item, existing, onSave, onClose }) {
     }
     const location =
       [values.sector, values.district].filter(Boolean).join(', ') || values.province || values.address
-    onSave({
-      ...item,
-      ...values,
-      id: item?.id || id('SUP'),
-      location,
-    })
+    setSaving(true)
+    try {
+      await onSave({
+        ...values,
+        location,
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -96,7 +106,9 @@ function SupplierForm({ item, existing, onSave, onClose }) {
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit">{item ? 'Save supplier' : 'Create supplier'}</Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : item ? 'Save supplier' : 'Create supplier'}
+          </Button>
         </div>
       </form>
     </FormProvider>
@@ -124,22 +136,28 @@ export default function Supply() {
 
   const provinceOptions = [...new Set(rows.map((s) => s.province).filter(Boolean))]
 
-  function handleSave(supplier) {
-    state.save('suppliers', supplier)
-    toast.success(editing ? 'Supplier updated' : 'Supplier added')
-    set({})
+  async function handleSave(supplier) {
+    try {
+      if (editing) await updateSupplierApi(editing.id, supplier)
+      else await createSupplierApi(supplier)
+      await state.hydrateCatalog()
+      toast.success(editing ? 'Supplier updated' : 'Supplier added')
+      set({})
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to save supplier.')
+    }
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     if (!deleteTarget) return
-    state.patch({
-      suppliers: state.suppliers.filter((s) => s.id !== deleteTarget.id),
-      products: state.products.map((p) =>
-        p.supplier === deleteTarget.id ? { ...p, supplier: '' } : p,
-      ),
-    })
-    setDeleteTarget(null)
-    toast.success('Supplier deleted')
+    try {
+      await deleteSupplierApi(deleteTarget.id)
+      await state.hydrateCatalog()
+      setDeleteTarget(null)
+      toast.success('Supplier deleted')
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to delete supplier.')
+    }
   }
 
   const linkedProducts = deleteTarget

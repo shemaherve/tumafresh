@@ -1,6 +1,7 @@
 import 'dotenv/config'
 import bcrypt from 'bcryptjs'
 import { PrismaClient } from '@prisma/client'
+import { seedCatalogIfEmpty } from './catalogData.js'
 
 const prisma = new PrismaClient()
 
@@ -92,7 +93,8 @@ async function main() {
     },
   })
 
-  console.log('Seeded admin, clerk, and customer accounts.')
+  await seedCatalogIfEmpty(prisma)
+  console.log('Seeded admin, clerk, customer accounts and catalog.')
 }
 
 main()

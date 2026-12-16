@@ -4,6 +4,7 @@ import { catalogSeed, withStock } from '@/services/productService'
 import { orderSeed } from '@/data/orders'
 import { place, transition, submitPayment, approveOrder, assignMoto, confirmDelivery } from '@/services/orderService'
 import { peopleSeed, fetchMeApi, signOutApi } from '@/services/authService'
+import { fetchCatalogApi } from '@/services/catalogService'
 import { AUTH_TOKEN_KEY } from '@/services/api'
 import { toast } from 'sonner'
 import { useMemo } from 'react'
@@ -15,6 +16,7 @@ export const useShop = create(
       ...peopleSeed(),
       authUser: null,
       authReady: false,
+      catalogReady: false,
       cart: {},
       coupon: '',
       location: 'Kigali',
@@ -60,6 +62,21 @@ export const useShop = create(
         } catch {
           if (typeof localStorage !== 'undefined') localStorage.removeItem(AUTH_TOKEN_KEY)
           set({ authUser: null, session: null, authReady: true })
+        }
+      },
+      hydrateCatalog: async () => {
+        try {
+          const data = await fetchCatalogApi()
+          set({
+            categories: data.categories,
+            suppliers: data.suppliers,
+            products: data.products,
+            batches: data.batches,
+            movements: data.movements,
+            catalogReady: true,
+          })
+        } catch {
+          set({ catalogReady: true })
         }
       },
       save: (collection, item) =>
@@ -108,6 +125,7 @@ export const useShop = create(
       partialize: (state) => {
         const persisted = { ...state }
         delete persisted.authReady
+        delete persisted.catalogReady
         return persisted
       },
     },

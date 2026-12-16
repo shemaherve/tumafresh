@@ -6,6 +6,11 @@ import { useShop } from '@/stores/shop'
 import { Button, Confirm, Field, Icon, Select, Modal } from '@/components/common/Shared'
 import { FilterTable, Tool } from '@/components/admin/Shared'
 import ImageUpload from '@/components/common/ImageUpload'
+import {
+  createCategoryApi,
+  deleteCategoryApi,
+  updateCategoryApi,
+} from '@/services/catalogService'
 import { id, money, image } from '@/utils/format'
 const config = {
   customers: ['customer', ['email', 'phone']],
@@ -38,7 +43,7 @@ export function Directory({ module }) {
     set({})
     setImages(null)
   }
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault()
     const form = new FormData(e.target)
     const data = Object.fromEntries(form)
@@ -55,12 +60,26 @@ export function Directory({ module }) {
       !['users', 'customers'].includes(module)
     )
       return toast.error('Name already in use.')
+    if (module === 'categories') {
+      try {
+        const payload = {
+          name: data.name.trim(),
+          title: data.title.trim(),
+          image: photos[0] || image('basket'),
+          color: item?.color || '#eef6df',
+        }
+        if (item?.id) await updateCategoryApi(item.id, payload)
+        else await createCategoryApi(payload)
+        await state.hydrateCatalog()
+        toast.success('Saved ' + label)
+        close()
+      } catch (error) {
+        toast.error(error.response?.data?.message || 'Unable to save category.')
+      }
+      return
+    }
     if (module === 'roles')
       data.permissions = item?.id === 'manager' ? groups : form.getAll('permissions')
-    if (module === 'categories') {
-      data.image = photos[0] || image('basket')
-      data.color = item?.color || '#eef6df'
-    }
     if (module === 'customers') data.addresses = item?.addresses || []
     if (module === 'users' && item?.id === 'AD-1') data.role = 'manager'
     state.save(module, { id: id(label.slice(0, 2).toUpperCase()), ...item, ...data })
@@ -113,16 +132,16 @@ export function Directory({ module }) {
   const linkedProducts = deleteTarget
     ? state.products.filter((p) => p.category === deleteTarget.id).length
     : 0
-  function confirmDeleteCategory() {
+  async function confirmDeleteCategory() {
     if (!deleteTarget) return
-    state.patch({
-      categories: state.categories.filter((c) => c.id !== deleteTarget.id),
-      products: state.products.map((p) =>
-        p.category === deleteTarget.id ? { ...p, category: '' } : p,
-      ),
-    })
-    setDeleteTarget(null)
-    toast.success('Category deleted')
+    try {
+      await deleteCategoryApi(deleteTarget.id)
+      await state.hydrateCatalog()
+      setDeleteTarget(null)
+      toast.success('Category deleted')
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to delete category.')
+    }
   }
   return (
     <div className="stack">

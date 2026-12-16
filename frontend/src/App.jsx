@@ -29,7 +29,9 @@ export default function App() {
   const background = authMode ? location.state?.background || { pathname: '/' } : location
   const { pathname, hash } = background
   useEffect(() => {
-    useShop.getState().hydrateAuth()
+    const shop = useShop.getState()
+    shop.hydrateAuth()
+    shop.hydrateCatalog()
   }, [])
   useEffect(() => {
     if (!hash) window.scrollTo(0, 0)

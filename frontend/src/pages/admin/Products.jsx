@@ -3,11 +3,15 @@ import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { faTrash } from '@fortawesome/free-solid-svg-icons'
 import { Button, Modal, Field, Select, Confirm, Icon } from '@/components/common/Shared'
-import { FilterTable, Tool, ProductName, statusColumn, guarded } from '@/components/admin/Shared'
+import { FilterTable, Tool, ProductName, statusColumn } from '@/components/admin/Shared'
 import ImageUpload from '@/components/common/ImageUpload'
 import { useCatalog, useShop } from '@/stores/shop'
-import { changeQuantity } from '@/services/productService'
-import { money, day, id } from '@/utils/format'
+import {
+  createProductApi,
+  deleteProductApi,
+  updateProductApi,
+} from '@/services/catalogService'
+import { money, day } from '@/utils/format'
 const numbers = [
   ['price', 'Selling price (RWF)'],
   ['cost', 'Cost price (RWF)'],
@@ -19,12 +23,13 @@ function ProductForm({ product = {}, close }) {
   const state = useShop(),
     { categories, suppliers, products } = state
   const [images, setImages] = useState(product.images || [])
-  const [stock, setStock] = useState(product.stock || 0)
+  const [stock, setStock] = useState(product.stock ?? 0)
+  const [saving, setSaving] = useState(false)
   const delta = Number(stock) - (product.stock || 0)
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault()
     const data = Object.fromEntries(new FormData(e.target))
-    guarded(() => {
+    try {
       for (const key in data) data[key] = data[key].trim()
       if (!data.name || !data.sku || !data.unit || !data.description || !data.origin || !data.storage)
         throw Error('Complete all product fields.')
@@ -34,28 +39,41 @@ function ProductForm({ product = {}, close }) {
       for (const [key] of numbers) data[key] = Number(data[key])
       if (data.previous && data.previous <= data.price)
         throw Error('Regular price must exceed the selling price.')
-      const key = product.id || id('P')
-      const inventory = delta
-        ? changeQuantity(state, key, delta, { received: day(), expires: data.expires })
-        : {}
-      delete data.stock
-      delete data.expires
-      const item = {
-        popularity: 0,
-        ...products.find((p) => p.id === key),
-        ...data,
-        images,
-        id: key,
+
+      setSaving(true)
+      const payload = {
+        name: data.name,
+        sku: data.sku,
+        category: data.category,
+        supplier: data.supplier,
+        origin: data.origin,
+        unit: data.unit,
+        price: data.price,
+        cost: data.cost,
+        previous: data.previous || null,
+        minimum: data.minimum,
+        stock: data.stock,
+        expires: data.expires,
         active: data.active === 'Active',
         seasonal: !!data.seasonal,
+        storage: data.storage,
+        description: data.description,
+        images,
       }
-      state.patch({
-        ...inventory,
-        products: product.id ? products.map((p) => (p.id === key ? item : p)) : [item, ...products],
-      })
+
+      if (product.id) {
+        await updateProductApi(product.id, payload)
+      } else {
+        await createProductApi(payload)
+      }
+      await state.hydrateCatalog()
       toast.success('Product saved')
       close()
-    })
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message)
+    } finally {
+      setSaving(false)
+    }
   }
   return (
     <form className="form-grid" onSubmit={submit}>
@@ -126,7 +144,7 @@ function ProductForm({ product = {}, close }) {
         <input name="seasonal" type="checkbox" defaultChecked={product.seasonal} /> Seasonal product
       </label>
       <ImageUpload images={images} setImages={setImages} />
-      <Button>Save product</Button>
+      <Button disabled={saving}>{saving ? 'Saving…' : 'Save product'}</Button>
     </form>
   )
 }
@@ -140,19 +158,19 @@ export default function Products() {
     [remove, confirmDelete] = useState([])
   const view = items.find((p) => p.id === params.get('view'))
   const rows = items.map((p) => ({ ...p, status: p.active ? 'Active' : 'Archived' }))
-  function deleteProducts() {
-    const ids = new Set(remove)
-    const nextCart = { ...state.cart }
-    for (const key of remove) delete nextCart[key]
-    state.patch({
-      products: state.products.filter((p) => !ids.has(p.id)),
-      batches: state.batches.filter((b) => !ids.has(b.product)),
-      movements: state.movements.filter((m) => !ids.has(m.product)),
-      cart: nextCart,
-    })
-    confirmDelete([])
-    select([])
-    toast.success('Product(s) deleted')
+  async function deleteProducts() {
+    try {
+      await Promise.all(remove.map((pid) => deleteProductApi(pid)))
+      const nextCart = { ...state.cart }
+      for (const key of remove) delete nextCart[key]
+      state.patch({ cart: nextCart })
+      await state.hydrateCatalog()
+      confirmDelete([])
+      select([])
+      toast.success('Product(s) deleted')
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to delete product(s).')
+    }
   }
   const columns = [
     ['Product', (p) => <ProductName product={p} />],
@@ -240,13 +258,17 @@ export default function Products() {
       <Confirm
         title={archive.length ? 'Archive ' + archive.length + ' product(s)?' : ''}
         onClose={() => confirm([])}
-        onConfirm={() => {
-          state.patch({
-            products: state.products.map((p) => (archive.includes(p.id) ? { ...p, active: false } : p)),
-          })
-          confirm([])
-          select([])
-          toast.success('Products archived')
+        onConfirm={async () => {
+          try {
+            const targets = state.products.filter((p) => archive.includes(p.id))
+            await Promise.all(targets.map((p) => updateProductApi(p.id, { ...p, active: false })))
+            await state.hydrateCatalog()
+            confirm([])
+            select([])
+            toast.success('Products archived')
+          } catch (error) {
+            toast.error(error.response?.data?.message || 'Unable to archive products.')
+          }
         }}
       >
         These products will be hidden from the storefront. You can reactivate them by editing their

@@ -160,7 +160,8 @@ function Newsletter() {
   )
 }
 export default function Home() {
-  const products = useCatalog().filter((p) => p.active && p.stock)
+  const allProducts = useCatalog().filter((p) => p.active)
+  const products = allProducts.filter((p) => p.stock)
   const { orders } = useShop()
   const sales = deliveredUnits(orders)
   return (
@@ -169,7 +170,7 @@ export default function Home() {
       <div id="categories">
         <Categories />
       </div>
-      <Shelf title="Newest products" items={products} to="/shop?sort=new" />
+      <Shelf title="Newest products" items={allProducts} to="/shop?sort=new" />
       <Shelf
         title="Popular fresh products"
         items={[...products].sort((a, b) => b.popularity - a.popularity)}
@@ -192,7 +193,7 @@ export default function Home() {
       </section>
       <Shelf
         title="Best sellers"
-        items={products.sort((a, b) => (sales[b.id] || 0) - (sales[a.id] || 0))}
+        items={[...products].sort((a, b) => (sales[b.id] || 0) - (sales[a.id] || 0))}
         to="/shop?sort=sales"
       />
       <Features

@@ -48,3 +48,80 @@ model Address {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+model Category {
+  id        String    @id
+  name      String
+  title     String
+  color     String    @default("#eef6df")
+  image     String
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Supplier {
+  id        String    @id
+  name      String
+  phone     String
+  location  String
+  province  String?
+  district  String?
+  sector    String?
+  cell      String?
+  village   String?
+  address   String?
+  notes     String?
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Product {
+  id          String          @id
+  sku         String          @unique
+  name        String
+  categoryId  String?
+  category    Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  supplierId  String?
+  supplier    Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  unit        String
+  price       Int
+  cost        Int
+  previous    Int?
+  origin      String
+  description String
+  storage     String
+  images      String[]
+  minimum     Int             @default(8)
+  active      Boolean         @default(true)
+  rating      Float?          @default(4.8)
+  popularity  Int             @default(0)
+  seasonal    Boolean         @default(false)
+  batches     Batch[]
+  movements   StockMovement[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model Batch {
+  id        String   @id
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  qty       Int
+  received  String
+  expires   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model StockMovement {
+  id        String   @id
+  date      String
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  batch     String
+  qty       Int
+  reason    String
+  createdAt DateTime @default(now())
+}

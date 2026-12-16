@@ -35,6 +35,7 @@ import Products from '@/pages/admin/Products'
 import Inventory from '@/pages/admin/Inventory'
 import { Orders, Transactions, Reports } from '@/pages/admin/Commerce'
 import Delivery from '@/pages/admin/Delivery'
+import Supply from '@/pages/admin/Supply'
 import Users from '@/pages/admin/Users'
 import AdminProfile from '@/pages/admin/Profile'
 import { Directory, Settings } from '@/pages/admin/Directory'
@@ -76,12 +77,12 @@ const sections = [
     ],
   ],
   [
-    'Alerts & Supply',
-    faTriangleExclamation,
+    'Supply & Alerts',
+    faTruck,
     [
+      ['supply', 'Supply & Suppliers', faTruck, Supply, 'Inventory'],
       ['low-stock', 'Low-stock alerts', faTriangleExclamation, Inventory, 'Inventory'],
       ['expiring', 'Expiring products', faCalendarDays, Inventory, 'Inventory'],
-      ['suppliers', 'Suppliers', faTruck, Directory, 'Inventory'],
     ],
   ],
   [
@@ -171,7 +172,9 @@ export default function AdminLayout() {
     ])
     .filter(([, , links]) => links.length > 0)
   const pages = allowed.flatMap(([, , links]) => links),
-    route = pages.find(([path]) => path === module)
+    route =
+      pages.find(([path]) => path === module) ||
+      (module === 'suppliers' ? pages.find(([path]) => path === 'supply') : undefined)
   const close = () => {
     open('')
     setQuery('')
@@ -230,8 +233,9 @@ export default function AdminLayout() {
   const results = pages
     .flatMap(([key, name]) => {
       const entries = [{ url: '/admin/' + key, text: name }]
-      if (['products', 'orders', 'customers', 'suppliers', 'transactions'].includes(key)) {
-        for (const row of state[key])
+      const dataKey = key === 'supply' ? 'suppliers' : key
+      if (['products', 'orders', 'customers', 'suppliers', 'transactions'].includes(dataKey)) {
+        for (const row of state[dataKey])
           entries.push({
             url: '/admin/' + key + '?view=' + row.id,
             text: name + ' · ' + (row.name || row.order) + ' · ' + (row.sku || row.id),
