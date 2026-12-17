@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -31,6 +32,7 @@ model User {
   relationship   String?
   emergencyPhone String?
   addresses      Address[]
+  orders         Order[]
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 }
@@ -113,6 +115,8 @@ model Batch {
   expires   String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([productId, expires])
 }
 
 model StockMovement {
@@ -124,4 +128,66 @@ model StockMovement {
   qty       Int
   reason    String
   createdAt DateTime @default(now())
+}
+
+model Order {
+  id           String   @id
+  customerId   String?
+  customer     User?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  guestKey     String?
+  name         String
+  phone        String
+  email        String
+  delivery     String
+  destination  Json
+  time         String
+  instructions String
+  items        Json
+  subtotal     Int
+  discount     Int
+  fee          Int
+  total        Int
+  status       String   @default("Pending")
+  allocations  Json     @default("[]")
+  motoNumber   String?
+  riderPhone   String?
+  payment      Payment?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([createdAt])
+  @@index([status])
+}
+
+model Payment {
+  id          String    @id
+  orderId     String    @unique
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method      String
+  status      String    @default("Pending")
+  payerPhone  String?
+  submittedAt DateTime?
+  approvedAt  DateTime?
+  receipt     Receipt?
+  updatedAt   DateTime  @updatedAt
+}
+
+model Receipt {
+  paymentId String   @id
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  mimeType  String
+  image     Bytes
+}
+
+model StoreSettings {
+  id           String @id @default("store")
+  fee          Int    @default(1500)
+  threshold    Int    @default(25000)
+  pickup       String
+  merchantName String
+  airtelCode   String
+  mtnCode      String
+  bkCode       String
+  bkAccount    String
 }

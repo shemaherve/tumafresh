@@ -9,39 +9,18 @@ export const stages = [
   'Delivered',
 ]
 export const methods = ['Airtel Money', 'MTN Mobile Money', 'BK (Bank of Kigali)']
-export const paymentOptions = [
-  {
-    id: 'Airtel Money',
-    label: 'Airtel Money',
-    instructionTitle: 'AIRTEL INSTRUCTIONS:',
-    ussd: '*500*1*1*0734533355#',
-    dialUri: 'tel:*500*1*1*0734533355%23',
-    qrValue: 'tel:*500*1*1*0734533355#',
-    scanLabel: 'SCAN TO DIAL AIRTEL MONEY',
-    merchantName: 'TUMAFRESH',
-  },
-  {
-    id: 'MTN Mobile Money',
-    label: 'MTN Mobile Money',
-    instructionTitle: 'MTN MOBILE MONEY INSTRUCTIONS:',
-    ussd: '*182*8*1*0788000000#',
-    dialUri: 'tel:*182*8*1*0788000000%23',
-    qrValue: 'tel:*182*8*1*0788000000#',
-    scanLabel: 'SCAN TO DIAL MTN MOBILE MONEY',
-    merchantName: 'TUMAFRESH',
-  },
-  {
-    id: 'BK (Bank of Kigali)',
-    label: 'BK (Bank of Kigali)',
-    instructionTitle: 'BK (BANK OF KIGALI) INSTRUCTIONS:',
-    ussd: '*334#',
-    account: '00040-06912345-12',
-    dialUri: 'tel:*334%23',
-    qrValue: 'tel:*334#',
-    scanLabel: 'SCAN TO DIAL BK MOBILE',
-    merchantName: 'TUMAFRESH',
-  },
-]
+export function paymentOptions(settings) {
+  return [settings.airtelCode, settings.mtnCode, settings.bkCode].map((ussd, i) => ({
+    id: methods[i],
+    label: methods[i],
+    ussd,
+    instructionTitle: i === 2 ? 'Bank transfer' : 'Merchant code',
+    dialUri: 'tel:' + encodeURIComponent(ussd),
+    scanLabel: 'Scan to dial ' + methods[i],
+    merchantName: settings.merchantName,
+    account: i === 2 ? settings.bkAccount : undefined,
+  }))
+}
 export const paymentStates = ['Pending', 'Successful', 'Failed', 'Refunded']
 export const defaults = { fee: 1500, threshold: 25000, pickup: 'KG 17 Ave, Remera, Kigali' }
 export function totals(items, settings, code = '', pickup = false) {
@@ -112,7 +91,14 @@ export function submitPayment(state, ref, { method, phone, receiptImage }) {
     ),
     transactions: state.transactions.map((t) =>
       t.order === ref
-        ? { ...t, method: chosenMethod, payerPhone: cleanPhone, receiptImage, submittedAt: day(), status: 'Pending' }
+        ? {
+            ...t,
+            method: chosenMethod,
+            payerPhone: cleanPhone,
+            receiptImage,
+            submittedAt: day(),
+            status: 'Pending',
+          }
         : t,
     ),
     notifications: [
@@ -125,7 +111,8 @@ export function transition(state, ref, status) {
   const order = state.orders.find((o) => o.id === ref)
   if (!order) throw Error('Order not found.')
   if (order.status === status) return {}
-  const fromNotDelivered = order.status === 'Not delivered' && ['Out for delivery', 'Delivered', 'Cancelled'].includes(status)
+  const fromNotDelivered =
+    order.status === 'Not delivered' && ['Out for delivery', 'Delivered', 'Cancelled'].includes(status)
   if (
     ['Cancelled', 'Delivered'].includes(order.status) ||
     (!fromNotDelivered &&
@@ -177,13 +164,13 @@ export function assignMoto(state, ref, motoNumber) {
   if (order.status === stages[0]) throw Error('Approve and confirm the order before assigning a moto.')
   if (['Cancelled', 'Delivered'].includes(order.status))
     throw Error('Cannot assign a moto to a closed order.')
-  const plate = String(motoNumber || '').trim().toUpperCase()
+  const plate = String(motoNumber || '')
+    .trim()
+    .toUpperCase()
   if (!plate) throw Error('Enter a moto number.')
   return {
     orders: state.orders.map((o) =>
-      o.id === ref
-        ? { ...o, motoNumber: plate, status: 'Out for delivery', dispatchedAt: day() }
-        : o,
+      o.id === ref ? { ...o, motoNumber: plate, status: 'Out for delivery', dispatchedAt: day() } : o,
     ),
   }
 }
@@ -221,7 +208,15 @@ export function confirmDelivery(state, ref, delivered) {
   }
 }
 export function transactionsFor(state) {
-  return state.transactions.map((tx) => ({ ...state.orders.find((o) => o.id === tx.order), ...tx }))
+  const orders = new Map(state.orders.map((order) => [order.id, order]))
+  return state.transactions.map((tx) => ({
+    ...orders.get(tx.order),
+    ...tx,
+    orderStatus: orders.get(tx.order)?.status,
+    date: tx.approvedAt
+      ? new Date(Date.parse(tx.approvedAt) + 7200000).toISOString().slice(0, 10)
+      : orders.get(tx.order)?.date,
+  }))
 }
 
 export function deliveredUnits(orders) {

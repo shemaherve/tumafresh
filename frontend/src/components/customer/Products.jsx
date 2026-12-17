@@ -1,5 +1,12 @@
 import { Link } from 'react-router-dom'
-import { faHeart, faStar, faPlus, faMinus, faCartPlus } from '@fortawesome/free-solid-svg-icons'
+import {
+  faArrowRight,
+  faHeart,
+  faStar,
+  faPlus,
+  faMinus,
+  faCartPlus,
+} from '@fortawesome/free-solid-svg-icons'
 import { faHeart as heart } from '@fortawesome/free-regular-svg-icons'
 import { Icon, Button, More, Empty } from '@/components/common/Shared'
 import { useShop, useWishlist } from '@/stores/shop'
@@ -40,8 +47,8 @@ export function Price({ p }) {
   )
 }
 export function ProductCard({ p }) {
-  const { cart, setQty } = useShop(),
-    qty = cart[p.id],
+  const setQty = useShop((s) => s.setQty),
+    qty = useShop((s) => s.cart[p.id]),
     url = '/product/' + p.id
   return (
     <article className="product">
@@ -90,15 +97,23 @@ export function Grid({ items }) {
     <Empty />
   )
 }
-export function Shelf({ title, items, to }) {
+export function Shelf({ title, items, to, limit = 5 }) {
   return (
     items.length > 0 && (
-      <section className="wrap shelf">
+      <section className={limit === 10 ? 'wrap shelf product-selection' : 'wrap shelf'}>
         <div className="between section-head">
           <h2>{title}</h2>
-          <More to={to} />
+          {limit === 10 ? (
+            <Button asChild variant="outline" size="sm">
+              <Link to={to}>
+                View all <Icon icon={faArrowRight} />
+              </Link>
+            </Button>
+          ) : (
+            <More to={to} />
+          )}
         </div>
-        <Grid items={items.slice(0, 5)} />
+        <Grid items={items.slice(0, limit)} />
       </section>
     )
   )
@@ -115,7 +130,7 @@ export function Categories({ all = false }) {
         {(all ? categories : categories.slice(0, 8)).map((c) => (
           <Link key={c.id} to={'/shop?category=' + c.id}>
             <div style={{ backgroundColor: c.color }}>
-              <img src={c.image} alt="" />
+              <img loading="lazy" src={c.image} alt="" />
             </div>
             {c.name}
           </Link>

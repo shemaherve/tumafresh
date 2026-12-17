@@ -1,18 +1,4 @@
-import { products, batches, categories, suppliers } from '../data/catalog.js'
 import { day, id } from '../utils/format.js'
-export function catalogSeed() {
-  const movements = batches
-    .filter((b) => b.qty)
-    .map((b) => ({
-      id: 'IN-' + b.id,
-      product: b.product,
-      batch: b.id,
-      qty: b.qty,
-      date: b.received,
-      reason: 'Received',
-    }))
-  return { products, categories, suppliers, batches, movements }
-}
 export function available(batches, product) {
   const today = day()
   return batches.reduce((sum, b) => (b.product === product && b.expires >= today ? sum + b.qty : sum), 0)
@@ -21,11 +7,18 @@ export const stockStatus = (p) =>
   !p.stock ? 'Out of stock' : p.stock <= p.minimum ? 'Low stock' : 'In stock'
 export const expiryStatus = (b) =>
   b.expires < day() ? 'Expired' : b.expires <= day(3) ? 'Expiring soon' : 'In stock'
-export function withStock(state) {
-  return state.products.map((p) => ({
+export function withStock({ products, batches, categories }) {
+  const today = day()
+  const quantities = new Map()
+  for (const batch of batches) {
+    if (batch.expires >= today)
+      quantities.set(batch.product, (quantities.get(batch.product) || 0) + batch.qty)
+  }
+  const names = new Map(categories.map((c) => [c.id, c.name]))
+  return products.map((p) => ({
     ...p,
-    stock: available(state.batches, p.id),
-    categoryName: state.categories.find((c) => c.id === p.category)?.name,
+    stock: p.stock ?? quantities.get(p.id) ?? 0,
+    categoryName: names.get(p.category),
   }))
 }
 // Every stock change is recorded against a batch. Never mutate the original state.

@@ -1,4 +1,3 @@
-import { deliveredUnits } from '@/services/orderService'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Button, Select, Field, Empty, Crumbs, Pager, Failure, More } from '@/components/common/Shared'
@@ -15,10 +14,11 @@ const sortOptions = [
 ].map(([id, name]) => ({ id, name }))
 export default function Shop({ offers = false }) {
   const [params, setParams] = useSearchParams()
-  const { categories, orders } = useShop(),
+  const { categories, suppliers, sales } = useShop(),
     products = useCatalog()
   const {
     category = '',
+    supplier = '',
     q = '',
     min = '',
     max = '',
@@ -32,12 +32,13 @@ export default function Shop({ offers = false }) {
     if (key !== 'page') next.delete('page')
     setParams(next, { replace: true })
   }
-  const sales = deliveredUnits(orders)
+  const selectedSupplier = suppliers.find((s) => s.id === supplier)
   const filtered = products.filter(
     (p) =>
       p.active &&
       (!offers || p.previous > p.price) &&
       (!category || p.category === category) &&
+      (!supplier || p.supplier === supplier) &&
       matches(q, p.name, p.categoryName, p.origin) &&
       p.price >= Number(min) &&
       (!max || p.price <= Number(max)) &&
@@ -60,16 +61,30 @@ export default function Shop({ offers = false }) {
     ? 'Special offers'
     : q
       ? 'Results for “' + q + '”'
-      : categories.find((c) => c.id === category)?.title || 'Shop groceries'
+      : selectedSupplier?.name || categories.find((c) => c.id === category)?.title || 'Products'
   return (
     <div className="wrap page">
-      <Crumbs items={[['Home', '/'], ['Shop']]} />
+      <Crumbs
+        items={
+          selectedSupplier
+            ? [['Home', '/'], ['Shop', '/supply'], [selectedSupplier.name]]
+            : [['Home', '/'], [offers ? 'Offers' : 'Products']]
+        }
+      />
       <h1>{title}</h1>
       <div className="shop-layout">
         <aside>
           <details open={window.innerWidth > 760} className="panel filters">
             <summary className="font-semibold">Filters</summary>
             <div className="stack mt-5">
+              <Field label="Supplier">
+                <Select
+                  placeholder="All suppliers"
+                  options={suppliers}
+                  value={supplier}
+                  onChange={(e) => update('supplier', e.target.value)}
+                />
+              </Field>
               <Field label="Category">
                 <Select
                   placeholder="All categories"
@@ -163,7 +178,7 @@ export function Details() {
   return (
     <>
       <div className="wrap page">
-        <Crumbs items={[['Home', '/'], ['Shop', '/shop'], [p.name]]} />
+        <Crumbs items={[['Home', '/'], ['Products', '/shop'], [p.name]]} />
         <div className="split">
           <div>
             <div className="panel overflow-hidden">

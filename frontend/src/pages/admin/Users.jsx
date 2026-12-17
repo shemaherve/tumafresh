@@ -2,24 +2,10 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { faPlus, faTrash } from '@fortawesome/free-solid-svg-icons'
-import {
-  Button,
-  Confirm,
-  Field,
-  Icon,
-  Input,
-  Modal,
-  Select,
-  Skeleton,
-} from '@/components/common/Shared'
+import { Button, Confirm, Field, Icon, Input, Modal, Select, Skeleton } from '@/components/common/Shared'
 import { FilterTable, Stat, Tool } from '@/components/admin/Shared'
 import { useProfilePhoto } from '@/hooks/useProfilePhoto'
-import {
-  createUserApi,
-  deleteUserApi,
-  listUsersApi,
-  updateUserApi,
-} from '@/services/authService'
+import { createUserApi, deleteUserApi, listUsersApi, updateUserApi } from '@/services/authService'
 import { useShop } from '@/stores/shop'
 import { dateText } from '@/utils/format'
 
@@ -38,7 +24,12 @@ const roleBadgeStyles = {
 function RoleBadge({ role }) {
   const label = roleOptions.find((r) => r.id === role)?.name || role
   return (
-    <span className={'rounded px-2 py-1 text-xs font-medium whitespace-nowrap ' + (roleBadgeStyles[role] || 'bg-muted')}>
+    <span
+      className={
+        'rounded px-2 py-1 text-xs font-medium whitespace-nowrap ' +
+        (roleBadgeStyles[role] || 'bg-muted')
+      }
+    >
       {label}
     </span>
   )
@@ -152,7 +143,13 @@ function UserFormModal({ item, open, onClose, onSaved }) {
           />
         </Field>
         <Field label="Phone number" error={fieldErrors.phone}>
-          <Input name="phone" type="tel" required defaultValue={item?.phone || ''} placeholder="0788000000" />
+          <Input
+            name="phone"
+            type="tel"
+            required
+            defaultValue={item?.phone || ''}
+            placeholder="0788000000"
+          />
         </Field>
         <Field label="Country" error={fieldErrors.country}>
           <Input name="country" required defaultValue={item?.country || 'Rwanda'} />
@@ -165,10 +162,7 @@ function UserFormModal({ item, open, onClose, onSaved }) {
             options={roleOptions}
           />
         </Field>
-        <Field
-          label={editing ? 'New password (optional)' : 'Password'}
-          error={fieldErrors.password}
-        >
+        <Field label={editing ? 'New password (optional)' : 'Password'} error={fieldErrors.password}>
           <Input
             name="password"
             type="password"
@@ -191,7 +185,8 @@ function UserFormModal({ item, open, onClose, onSaved }) {
   )
 }
 
-export default function Users() {
+export default function Users({ module }) {
+  const customersOnly = module === 'customers'
   const authUser = useShop((s) => s.authUser)
   const [params, set] = useSearchParams()
   const [users, setUsers] = useState([])
@@ -245,17 +240,29 @@ export default function Users() {
 
   return (
     <div className="stack">
-      <div className="stats">
-        <Stat title="Total users" value={users.length} />
-        <Stat title="Customers" value={users.filter((u) => u.role === 'CUSTOMER').length} />
-        <Stat title="Administrators" value={users.filter((u) => u.role === 'ADMIN').length} />
-        <Stat title="Store clerks" value={users.filter((u) => u.role === 'CLERK').length} />
-      </div>
+      {!customersOnly && (
+        <div className="stats">
+          <Stat title="Total users" value={users.length} />
+          <Stat title="Customers" value={users.filter((u) => u.role === 'CUSTOMER').length} />
+          <Stat title="Administrators" value={users.filter((u) => u.role === 'ADMIN').length} />
+          <Stat title="Store clerks" value={users.filter((u) => u.role === 'CLERK').length} />
+        </div>
+      )}
+      {module === 'roles' && (
+        <section className="panel stack">
+          <h3>Account permissions</h3>
+          <p>
+            Administrators manage every section. Store clerks manage the catalog, inventory, orders and
+            delivery. Customers can shop and track their orders.
+          </p>
+          <p>Choose Edit to change a user’s role.</p>
+        </section>
+      )}
 
       <FilterTable
-        rows={users}
+        rows={customersOnly ? users.filter((u) => u.role === 'CUSTOMER') : users}
         search="Name, username, email or phone"
-        filters={[['role', 'All roles', roleOptions]]}
+        filters={customersOnly ? [] : [['role', 'All roles', roleOptions]]}
         actions={
           <Button onClick={() => set({ view: 'new' })}>
             <Icon icon={faPlus} /> Add user
@@ -267,11 +274,7 @@ export default function Users() {
             (u) => (
               <div className="flex items-center gap-2.5 w-max">
                 {u.photo ? (
-                  <img
-                    src={u.photo}
-                    alt={u.name}
-                    className="size-9 rounded-full object-cover border"
-                  />
+                  <img src={u.photo} alt={u.name} className="size-9 rounded-full object-cover border" />
                 ) : (
                   <span className="size-9 rounded-full bg-accent text-primary grid place-items-center text-xs font-bold">
                     {u.name

@@ -6,11 +6,7 @@ import { Button, Modal, Field, Select, Confirm, Icon } from '@/components/common
 import { FilterTable, Tool, ProductName, statusColumn } from '@/components/admin/Shared'
 import ImageUpload from '@/components/common/ImageUpload'
 import { useCatalog, useShop } from '@/stores/shop'
-import {
-  createProductApi,
-  deleteProductApi,
-  updateProductApi,
-} from '@/services/catalogService'
+import { createProductApi, changeProductsApi, updateProductApi } from '@/services/catalogService'
 import { money, day } from '@/utils/format'
 const numbers = [
   ['price', 'Selling price (RWF)'],
@@ -52,7 +48,8 @@ function ProductForm({ product = {}, close }) {
         cost: data.cost,
         previous: data.previous || null,
         minimum: data.minimum,
-        stock: data.stock,
+        stock: product.id && !delta ? undefined : data.stock,
+        expectedStock: product.stock,
         expires: data.expires,
         active: data.active === 'Active',
         seasonal: !!data.seasonal,
@@ -160,7 +157,7 @@ export default function Products() {
   const rows = items.map((p) => ({ ...p, status: p.active ? 'Active' : 'Archived' }))
   async function deleteProducts() {
     try {
-      await Promise.all(remove.map((pid) => deleteProductApi(pid)))
+      await changeProductsApi(remove, 'delete')
       const nextCart = { ...state.cart }
       for (const key of remove) delete nextCart[key]
       state.patch({ cart: nextCart })
@@ -260,8 +257,7 @@ export default function Products() {
         onClose={() => confirm([])}
         onConfirm={async () => {
           try {
-            const targets = state.products.filter((p) => archive.includes(p.id))
-            await Promise.all(targets.map((p) => updateProductApi(p.id, { ...p, active: false })))
+            await changeProductsApi(archive, 'archive')
             await state.hydrateCatalog()
             confirm([])
             select([])
@@ -279,7 +275,7 @@ export default function Products() {
         onClose={() => confirmDelete([])}
         onConfirm={deleteProducts}
       >
-        This permanently removes the selected product(s) and their inventory batches.
+        Only products without stock history can be deleted. Archive products with inventory records.
       </Confirm>
     </div>
   )

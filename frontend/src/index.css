@@ -370,8 +370,59 @@
       --menu-offset: 46px;
     }
   }
-  header {
-    border-bottom: 1px solid #eef1ed;
+  .store-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: white;
+    border-bottom: 1px solid var(--color-border);
+    box-shadow: 0 3px 12px #17251b06;
+  }
+  html {
+    scroll-padding-top: 136px;
+  }
+  html:has(.admin) {
+    scroll-padding-top: 84px;
+  }
+  .store-header .dropdown {
+    max-height: calc(100dvh - 136px);
+    overflow: auto;
+  }
+  .store-header .desktop-nav .dropdown {
+    width: max-content;
+    max-width: 300px;
+  }
+  .store-header .nav-search input {
+    min-width: 0;
+    width: 100%;
+  }
+  @media (max-width: 1280px) {
+    .desktop-nav {
+      gap: 16px;
+    }
+    .nav-bar {
+      gap: 22px;
+    }
+  }
+  @media (max-width: 1100px) {
+    .desktop-nav {
+      gap: 13px;
+      font-size: 13px;
+    }
+    .toolbar {
+      gap: 16px;
+    }
+    .nav-bar {
+      gap: 16px;
+    }
+  }
+  @media (max-width: 720px) {
+    html {
+      scroll-padding-top: 156px;
+    }
+    .store-header .dropdown {
+      max-height: 45dvh;
+    }
   }
   footer {
     padding: 52px 0 28px;

@@ -1,57 +1,12 @@
 import express from 'express'
-import multer from 'multer'
+import { upload } from '../middleware/upload.js'
 import bcrypt from 'bcryptjs'
-import { z } from 'zod'
+import { createUserSchema, updateUserSchema } from '../validation/accounts.js'
 import { prisma } from '../lib/prisma.js'
 import { deleteFromCloudinary, uploadBufferToCloudinary } from '../lib/cloudinary.js'
 import { requireAdmin, requireAuth, sanitizeUser } from '../middleware/auth.js'
 
 const router = express.Router()
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 8 * 1024 * 1024 },
-  fileFilter(_req, file, cb) {
-    if (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(null, true)
-    cb(new Error('Choose a JPG, PNG or WebP image up to 8 MB.'))
-  },
-})
-
-const phoneSchema = z
-  .string()
-  .trim()
-  .transform((value) => value.replace(/[ ()-]/g, ''))
-  .pipe(z.string().regex(/^\+?\d{7,15}$/, 'Enter a valid phone number.'))
-
-const roleSchema = z.enum(['CUSTOMER', 'ADMIN', 'CLERK'])
-
-const createUserSchema = z.object({
-  name: z.string().trim().min(2, 'Enter at least two characters.'),
-  username: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9._-]{3,32}$/, 'Use 3-32 letters, numbers, dots, hyphens or underscores.'),
-  email: z.string().trim().email('Enter a valid email address.').optional().or(z.literal('')),
-  phone: phoneSchema,
-  country: z.string().trim().min(2, 'Enter a country.').default('Rwanda'),
-  role: roleSchema.default('CUSTOMER'),
-  password: z.string().min(8, 'Use at least 8 characters.'),
-})
-
-const updateUserSchema = z.object({
-  name: z.string().trim().min(2, 'Enter at least two characters.').optional(),
-  username: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9._-]{3,32}$/, 'Use 3-32 letters, numbers, dots, hyphens or underscores.')
-    .optional(),
-  email: z.string().trim().email('Enter a valid email address.').optional().or(z.literal('')),
-  phone: phoneSchema.optional(),
-  country: z.string().trim().min(2, 'Enter a country.').optional(),
-  role: roleSchema.optional(),
-  password: z.string().min(8, 'Use at least 8 characters.').optional().or(z.literal('')),
-  removePhoto: z.union([z.boolean(), z.literal('true'), z.literal('false')]).optional(),
-})
 
 function splitName(fullName) {
   const parts = fullName.trim().split(/\s+/)
@@ -65,7 +20,11 @@ function adminRoleIdFor(role) {
   return null
 }
 
-router.use(requireAuth, requireAdmin)
+router.use(requireAuth, requireAdmin, (req, res, next) => {
+  if (req.user.role !== 'ADMIN')
+    return res.status(403).json({ message: 'Only administrators can manage accounts.' })
+  next()
+})
 
 router.get('/', async (_req, res, next) => {
   try {
@@ -77,6 +36,15 @@ router.get('/', async (_req, res, next) => {
   } catch (error) {
     next(error)
   }
+})
+
+router.get('/:id', async (req, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.params.id },
+    include: { addresses: { orderBy: { createdAt: 'desc' } } },
+  })
+  if (!user) return res.status(404).json({ message: 'User not found.' })
+  res.json({ user: sanitizeUser(user) })
 })
 
 router.post('/', upload.single('photo'), async (req, res, next) => {

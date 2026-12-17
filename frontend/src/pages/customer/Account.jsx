@@ -11,15 +11,18 @@ import AddressFields, { address } from '@/components/customer/AddressFields'
 import { addressDefaults } from '@/services/locations'
 import { useCustomer, useShop } from '@/stores/shop'
 import { money, id, dateText, formatAddress } from '@/utils/format'
+import { api } from '@/services/api'
 import { Receipt } from './Tracking'
 
 function AddressForm({ values, onSave }) {
   const form = useForm({ resolver: zodResolver(address), defaultValues: values })
   return (
     <FormProvider {...form}>
-      <form noValidate onSubmit={form.handleSubmit(onSave)} className="stack">
+      <form noValidate onSubmit={form.handleSubmit((values) => onSave(values))} className="stack">
         <AddressFields />
-        <Button>Save changes</Button>
+        <Button disabled={form.formState.isSubmitting}>
+          {form.formState.isSubmitting ? 'Saving…' : 'Save changes'}
+        </Button>
       </form>
     </FormProvider>
   )
@@ -111,10 +114,21 @@ export default function Account() {
   if (!Object.hasOwn(tabs, tab)) return <Navigate to="/account" replace />
   const orders = state.orders.filter((o) => o.customer === customer.id)
   const order = orders.find((o) => o.id === ref)
-  const save = (values) => {
-    state.save('customers', { ...customer, ...values })
-    toast.success('Changes saved')
-    setEdit(null)
+  async function saveAddress(values, removeId) {
+    const existing = addresses.find((a) => a.id === edit?.id)
+    const url = '/auth/addresses'
+    try {
+      const { data } = removeId
+        ? await api.delete(url + '/' + removeId)
+        : existing
+          ? await api.put(url + '/' + existing.id, values)
+          : await api.post(url, values)
+      state.setAuth({ ...customer, addresses: data.addresses })
+      toast.success('Changes saved')
+      setEdit(null)
+    } catch (error) {
+      toast.error(error.message)
+    }
   }
   const addresses = customer.addresses
   return (
@@ -142,10 +156,7 @@ export default function Account() {
                       <Button variant="outline" onClick={() => setEdit(a)}>
                         Edit
                       </Button>
-                      <Button
-                        variant="ghost"
-                        onClick={() => save({ addresses: addresses.filter((b) => b.id !== a.id) })}
-                      >
+                      <Button variant="ghost" onClick={() => saveAddress(null, a.id)}>
                         Remove
                       </Button>
                     </div>
@@ -153,14 +164,7 @@ export default function Account() {
                 ))}
                 <Button onClick={() => setEdit({ id: id('A') })}>Add address</Button>
                 <Modal title="Delivery address" open={edit} onClose={() => setEdit(null)}>
-                  <AddressForm
-                    values={addressDefaults(edit, state.location)}
-                    onSave={(v) =>
-                      save({
-                        addresses: [{ id: edit.id, ...v }, ...addresses.filter((a) => a.id !== edit.id)],
-                      })
-                    }
-                  />
+                  <AddressForm values={addressDefaults(edit, state.location)} onSave={saveAddress} />
                 </Modal>
               </>
             )}

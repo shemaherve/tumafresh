@@ -19,7 +19,17 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:5000',
+        proxyTimeout: 35000,
+        configure(proxy) {
+          // Return a retryable response even when the watched server restarts mid-request.
+          proxy.prependListener('error', (error, _req, res) => {
+            if (!['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT'].includes(error.code)) return
+            if (res.headersSent || res.writableEnded || !res.writeHead) return
+            res.writeHead(503, { 'Content-Type': 'application/json' })
+            res.end(JSON.stringify({ message: 'The API is restarting. Please retry.' }))
+          })
+        },
         changeOrigin: true,
       },
     },

@@ -1,6 +1,6 @@
 # TumaFresh frontend
 
-Use Node 22.12+ and npm. Run `npm ci` in this directory, then `npm run dev`. The [main README](../README.md) includes a purchase walkthrough, demo credentials and reset instructions.
+Use Node 22.12+ and npm. Run `npm ci` in this directory, then `npm run dev`. The [main README](../README.md) covers API setup, inventory and fulfillment.
 
 | Command | Purpose |
 | --- | --- |
@@ -16,31 +16,23 @@ Deploying the static files requires an SPA fallback to `index.html` for client r
 
 | Area | Paths |
 | --- | --- |
-| Storefront | `/`, `/shop`, `/categories`, `/offers`, `/product/:id`, `/wishlist` |
-| Purchase | `/cart`, `/checkout`, `/confirmation/:ref`, `/track`, `/track/:ref` |
-| Demo identity | `/login`, `/register`, `/forgot-password` |
+| Storefront | `/`, `/shop`, `/supply`, `/categories`, `/offers`, `/product/:id`, `/wishlist` |
+| Purchase | `/cart`, `/checkout`, `/checkout/payment?orderId=:ref`, `/confirmation/:ref`, `/track`, `/track/:ref` |
+| Account access | `/login`, `/register`, `/forgot-password` |
 | Account | `/account`, `/account/profile`, `/account/addresses`, `/account/orders`, `/account/orders/:ref`, `/account/settings`, `/account/coupons`, `/account/transactions` |
-| Administration | `/admin`, `/admin/products`, `/admin/categories`, `/admin/orders`, `/admin/customers` |
-| Inventory | `/admin/inventory`, `/admin/stock-in`, `/admin/stock-out`, `/admin/low-stock`, `/admin/expiring`, `/admin/suppliers` |
+| Administration | `/admin`, `/admin/products`, `/admin/categories`, `/admin/orders`, `/admin/delivery`, `/admin/customers` |
+| Inventory | `/admin/inventory`, `/admin/stock-in`, `/admin/stock-out`, `/admin/low-stock`, `/admin/expiring`, `/admin/supply` |
 | Finance | `/admin/payments`, `/admin/transactions`, `/admin/reports` |
 | Admin configuration | `/admin/users`, `/admin/roles`, `/admin/settings` |
 
-Shop query parameters include `category`, `q`, `stock`, `min`, `max`, `sort` and `page`. Product, order and transaction pages in administration accept `?view=recordId`.
+Product query parameters include `category`, `supplier`, `q`, `stock`, `min`, `max`, `sort` and `page`. Product, order and transaction pages in administration accept `?view=recordId`.
 
 ## Implementation
 
 - Checkout and saved addresses use the repository's [Rwanda locations](../rwanda-locations.json) file. Keep it at the project root. Province, district and sector are required for delivery. Cell and village are optional, and the street or landmark is entered separately.
 - `src/App.jsx` defines React Router routes, loading states and the error boundary. Layouts live in `src/layouts` and screens in `src/pages`.
 - `src/components/ui` holds local shadcn-style primitives built with Radix, Tailwind and class-variance-authority. Shared controls, product cards and admin tables are under `src/components`. Theme tokens live in `src/index.css`.
-- `src/data` seeds products, categories, batches, suppliers, customers, users, roles, orders, transactions and notifications. Dates are relative to the first session. Expiring soon covers the current Kigali date and the next three days. Stock is measured in whole sale units, such as a bunch or a 250 g package.
-- `src/services` contains catalog, inventory, pricing, order and login logic. `src/stores/shop.js` is the shared Zustand store. The browser storage event refreshes other tabs on the same origin. Changes are local and simultaneous edits can overwrite each other. Uploaded photos are compressed in the browser and share the browser storage quota.
-- The dashboard uses Recharts and derives revenue from successful payments. Category totals use item prices before delivery and discounts. Orders keep the purchase price even if catalog prices change. The starting stock balances already include historical sales.
-- `test/commerce.test.js` checks inventory allocation, payment separation, delivery fees, discounts and invalid orders.
-
-## Replacing local data with REST
-
-`src/services/api.js` defines an unused Axios client. Set `VITE_API_URL` using `.env.example` when the future API is available. No network requests are sent to this endpoint in Phase 1.
-
-Start by replacing seed reads with async service calls for the same record shapes. Load results into Zustand and adapt save, checkout and status actions to await service responses. Use the existing skeleton, error and empty states while requests resolve. Replace base64 image previews with stored image URLs after upload. Keep server-owned records out of localStorage once those endpoints exist.
-
-The future server must enforce identity, permissions, prices, discounts, payment verification and atomic inventory updates. Use idempotent order transitions and return the updated order, movement and batch records. Replace the same-browser storage listener with server refreshes or subscriptions for cross-device updates. The mock password, reset simulation and direct administration access are for demonstrations only.
+- `src/hooks/useStoreData.js` loads public catalog data, staff records and customer orders through the API. `src/stores/shop.js` holds these records in memory. Browser storage retains shopping preferences, cart contents and the session token.
+- `src/services/api.js` uses `/api` by default. Configure the development proxy with `API_PROXY_TARGET` or build with `VITE_API_URL` for a different API base. Use a same-site API with credentials enabled so guest orders and private receipt images can use session cookies.
+- Dashboard and sales reports count successful payments. Product sales use the purchase price before delivery fees and discounts. Inventory excludes expired batches. Expiring soon covers the current Kigali date and the next three days.
+- Checkout and inventory test fixtures are separate from the runtime catalog. `npm test` also checks Rwanda location selection.

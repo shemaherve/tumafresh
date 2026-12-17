@@ -1,0 +1,15 @@
+window.ui = window.SwaggerUIBundle({
+  dom_id: '#swagger-ui',
+  url: '/api/openapi.json',
+  deepLinking: true,
+  filter: true,
+  docExpansion: 'list',
+  defaultModelsExpandDepth: -1,
+  defaultModelExpandDepth: 1,
+  displayRequestDuration: true,
+  persistAuthorization: false,
+  validatorUrl: null,
+  queryConfigEnabled: false,
+  presets: [window.SwaggerUIBundle.presets.apis],
+  layout: 'BaseLayout',
+})

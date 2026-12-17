@@ -1,18 +1,9 @@
 import express from 'express'
-import multer from 'multer'
+import { upload } from '../middleware/upload.js'
 import { uploadBufferToCloudinary, uploadDataUrlToCloudinary } from '../lib/cloudinary.js'
 import { requireAuth } from '../middleware/auth.js'
 
 const router = express.Router()
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 8 * 1024 * 1024 },
-  fileFilter(_req, file, cb) {
-    if (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(null, true)
-    cb(new Error('Choose a JPG, PNG or WebP image up to 8 MB.'))
-  },
-})
 
 const allowedFolders = new Set(['tumafresh/profiles', 'tumafresh/receipts', 'tumafresh/products'])
 
@@ -27,7 +18,7 @@ router.post('/image', requireAuth, upload.single('image'), async (req, res, next
     }
 
     const dataUrl = req.body?.dataUrl
-    if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+    if (typeof dataUrl === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(dataUrl)) {
       const uploaded = await uploadDataUrlToCloudinary(dataUrl, folder)
       return res.status(201).json(uploaded)
     }

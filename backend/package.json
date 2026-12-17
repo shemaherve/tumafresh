@@ -7,6 +7,11 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "postinstall": "prisma generate",
+    "vercel-build": "prisma generate",
+    "test": "node --test",
+    "test:api": "node scripts/check-api.js",
+    "docs:export": "node scripts/export-openapi.js",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
     "prisma:seed": "node prisma/seed.js"
@@ -21,9 +26,14 @@
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.1.1",
-    "zod": "^3.25.76"
+    "swagger-ui-dist": "^5.36.0",
+    "zod": "^3.25.76",
+    "zod-to-json-schema": "^3.25.2"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "^13.0.0",
+    "ajv-draft-04": "^1.0.0",
+    "ajv-formats": "^3.0.1",
     "prisma": "^6.19.0"
   }
 }

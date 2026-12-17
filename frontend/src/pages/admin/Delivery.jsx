@@ -31,8 +31,9 @@ export default function Delivery() {
   function saveMoto(e) {
     e.preventDefault()
     const motoNumber = new FormData(e.target).get('motoNumber')
-    guarded(() => {
-      state.assignMoto(order.id, motoNumber)
+    const riderPhone = e.currentTarget.elements.riderPhone.value.trim()
+    guarded(async () => {
+      await state.assignMoto(order.id, motoNumber, riderPhone)
       set({})
       toast.success('Moto number assigned and order marked out for delivery')
     })
@@ -127,6 +128,13 @@ export default function Delivery() {
                     className="font-mono uppercase"
                   />
                 </Field>
+                <Field
+                  label="Rider phone (optional)"
+                  type="tel"
+                  name="riderPhone"
+                  defaultValue={order.riderPhone || ''}
+                  placeholder="07XXXXXXXX"
+                />
                 <Button>{order.motoNumber ? 'Update moto & dispatch' : 'Assign moto & dispatch'}</Button>
               </form>
             ) : (

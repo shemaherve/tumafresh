@@ -1,8 +1,29 @@
 .admin {
-  --side: 246px;
+  --side: 265px;
   min-height: 100dvh;
   background: var(--color-muted);
   font-size: 14px;
+}
+.admin > .sidebar {
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.admin > .sidebar .logo {
+  display: flex;
+  min-height: 72px;
+  margin: 0;
+  padding-inline: 21px;
+  border-bottom: 1px solid var(--color-border);
+}
+.admin > .sidebar .side-nav {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #d9e4db transparent;
 }
 .sidebar {
   position: fixed;
@@ -141,6 +162,10 @@
   margin-left: var(--side);
 }
 .admin-header {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  box-shadow: 0 2px 12px #17251b05;
   background: white;
   border-bottom: 1px solid var(--color-border);
   height: 72px;
@@ -391,5 +416,77 @@
   }
   .data-table thead th:has(input) {
     background: transparent;
+  }
+}
+.admin-header .dropdown {
+  max-width: min(90vw, 310px);
+  overflow-wrap: anywhere;
+}
+.admin-header button > span:not(.absolute) {
+  max-width: 20vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin .admin-content,
+.admin-main,
+.admin-filters > *,
+.data-table,
+.stat {
+  min-width: 0;
+}
+.admin-filters .field {
+  max-width: 100%;
+}
+.admin .stat strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .admin-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-filters > .search,
+  .admin-filters > button,
+  .admin-filters > div:not(.search) {
+    grid-column: 1/-1;
+    max-width: none;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .admin-filters > select {
+    width: 100%;
+  }
+  .admin .between {
+    flex-wrap: wrap;
+  }
+  .admin-header .search span {
+    display: none;
+  }
+  .admin .panel {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 480px) {
+  .admin-header {
+    height: 64px;
+    gap: 12px;
+  }
+  .admin-header .search {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+  .admin .admin-content h1 {
+    font-size: 25px;
+  }
+  .admin .stat {
+    padding: 12px;
+  }
+  .admin .data-table td {
+    white-space: normal;
+  }
+  .admin .data-table td > div {
+    max-width: 100%;
   }
 }

@@ -6,6 +6,6 @@ import './index.css'
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>
     <App />
-    <Toaster richColors position="bottom-right" />
+    <Toaster richColors position="top-right" />
   </BrowserRouter>,
 )

@@ -65,6 +65,7 @@ export default function Dashboard() {
   const state = useShop(),
     products = useCatalog()
   const { orders, batches, customers, categories } = state
+  const clerk = state.authUser.role === 'CLERK'
   const tx = transactionsFor(state),
     paid = tx.filter((t) => t.status === 'Successful')
   const low = products.filter((p) => p.stock <= p.minimum),
@@ -80,7 +81,7 @@ export default function Dashboard() {
     [
       'Completed deliveries',
       orders.filter((o) => o.status === 'Delivered' && o.delivery === 'Delivery').length,
-      'orders',
+      'delivery',
     ],
   ]
   const data = Array.from({ length: 7 }, (_, i) => {
@@ -100,23 +101,29 @@ export default function Dashboard() {
     .sort((a, b) => b.amount - a.amount)
   const best = products
     .map((p) => ({ ...p, qty: paidItems.filter((i) => i.id === p.id).reduce((n, i) => n + i.qty, 0) }))
+    .filter((p) => p.qty > 0)
     .sort((a, b) => b.qty - a.qty)
     .slice(0, 5)
   return (
     <div className="stack">
       <div className="stats">
-        {stats.map(([title, value, url]) => (
-          <Link key={title} to={'/admin/' + url}>
-            <Stat title={title} value={value} />
-          </Link>
-        ))}
+        {stats.map(([title, value, url]) => {
+          const restricted = clerk && ['customers', 'transactions'].includes(url)
+          return restricted ? (
+            <Stat key={title} title={title} value={value} />
+          ) : (
+            <Link key={title} to={'/admin/' + url}>
+              <Stat title={title} value={value} />
+            </Link>
+          )
+        })}
       </div>
       <div className="dashboard-grid">
         <Chart data={data} />
         <Chart data={data} orders />
         {[
           [orders, 'orders'],
-          [tx, 'transactions'],
+          ...(clerk ? [] : [[tx, 'transactions']]),
         ].map(([rows, type]) => (
           <section key={type} className="panel stack">
             <div className="between">

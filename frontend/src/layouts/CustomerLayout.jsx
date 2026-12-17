@@ -30,7 +30,8 @@ function Header() {
   const links = (
     <>
       <NavLink to="/">Home</NavLink>
-      <NavLink to="/shop">Shop</NavLink>
+      <NavLink to="/shop">Product</NavLink>
+      <NavLink to="/supply">Shop</NavLink>
       <div
         className="relative"
         onBlur={(e) => {
@@ -62,7 +63,7 @@ function Header() {
     </>
   )
   return (
-    <header>
+    <header className="store-header">
       <div className="announcement">
         <div className="wrap between">
           <span>
@@ -188,6 +189,7 @@ export default function CustomerLayout() {
           <div>
             <b>Shop</b>
             <Link to="/shop">All products</Link>
+            <Link to="/supply">Shop by supplier</Link>
             <Link to="/categories">Categories</Link>
             <Link to="/offers">Special offers</Link>
           </div>
@@ -205,7 +207,7 @@ export default function CustomerLayout() {
           </div>
         </div>
         <div className="wrap mt-10 pt-5 border-t text-xs">
-          © {new Date().getFullYear()} TumaFresh Rwanda · Demo store
+          © {new Date().getFullYear()} TumaFresh Rwanda
         </div>
       </footer>
     </>

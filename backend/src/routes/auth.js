@@ -1,7 +1,13 @@
 import express from 'express'
-import multer from 'multer'
+import { upload } from '../middleware/upload.js'
 import bcrypt from 'bcryptjs'
-import { z } from 'zod'
+import {
+  signUpSchema,
+  signInSchema,
+  profileSchema,
+  passwordChangeSchema,
+  addressSchema,
+} from '../validation/accounts.js'
 import { prisma } from '../lib/prisma.js'
 import {
   deleteFromCloudinary,
@@ -10,70 +16,15 @@ import {
 } from '../lib/cloudinary.js'
 import {
   TOKEN_COOKIE,
+  clearCookieOptions,
   cookieOptions,
+  optionalAuth,
   requireAuth,
   sanitizeUser,
   signToken,
 } from '../middleware/auth.js'
 
 const router = express.Router()
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 8 * 1024 * 1024 },
-  fileFilter(_req, file, cb) {
-    if (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(null, true)
-    cb(new Error('Choose a JPG, PNG or WebP image up to 8 MB.'))
-  },
-})
-
-const phoneSchema = z
-  .string()
-  .trim()
-  .transform((value) => value.replace(/[ ()-]/g, ''))
-  .pipe(z.string().regex(/^\+?\d{7,15}$/, 'Enter a valid phone number.'))
-
-const signUpSchema = z.object({
-  name: z.string().trim().min(2, 'Enter at least two characters.'),
-  username: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9._-]{3,32}$/, 'Use 3-32 letters, numbers, dots, hyphens or underscores.'),
-  email: z.string().trim().email('Enter a valid email address.').optional().or(z.literal('')),
-  phone: phoneSchema,
-  country: z.string().trim().min(2, 'Select your country.').default('Rwanda'),
-  password: z.string().min(8, 'Use at least 8 characters.'),
-  photoDataUrl: z.string().optional(),
-})
-
-const signInSchema = z.object({
-  username: z.string().trim().min(1, 'Enter your username or email.'),
-  password: z.string().min(1, 'Enter your password.'),
-})
-
-const profileSchema = z.object({
-  firstName: z.string().trim().min(1).max(60).optional(),
-  lastName: z.string().trim().max(60).optional(),
-  name: z.string().trim().min(2).max(120).optional(),
-  username: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9._-]{3,32}$/, 'Use 3-32 letters, numbers, dots, hyphens or underscores.')
-    .optional(),
-  phone: phoneSchema.optional(),
-  email: z.string().trim().email('Enter a valid email address.').optional().or(z.literal('')),
-  country: z.string().trim().min(2).max(80).optional(),
-  emergencyName: z.string().trim().max(100).optional(),
-  relationship: z.string().trim().max(50).optional(),
-  emergencyPhone: phoneSchema.optional().or(z.literal('')),
-  removePhoto: z.union([z.boolean(), z.literal('true'), z.literal('false')]).optional(),
-  photoDataUrl: z.string().optional(),
-})
-
-const passwordChangeSchema = z.object({
-  currentPassword: z.string().min(1, 'Enter your current password.'),
-  newPassword: z.string().min(8, 'Use at least 8 characters for the new password.'),
-})
 
 function splitName(fullName) {
   const parts = fullName.trim().split(/\s+/)
@@ -195,12 +146,12 @@ router.post('/signin', async (req, res, next) => {
   }
 })
 
-router.get('/me', requireAuth, (req, res) => {
+router.get('/me', optionalAuth, (req, res) => {
   return res.json({ user: sanitizeUser(req.user) })
 })
 
 router.post('/signout', (_req, res) => {
-  res.clearCookie(TOKEN_COOKIE, { path: '/' })
+  res.clearCookie(TOKEN_COOKIE, clearCookieOptions())
   return res.json({ ok: true })
 })
 
@@ -306,7 +257,9 @@ router.patch('/password', requireAuth, async (req, res, next) => {
 
     const valid = await bcrypt.compare(parsed.data.currentPassword, req.user.passwordHash)
     if (!valid) {
-      return res.status(401).json({ field: 'currentPassword', message: 'Current password is incorrect.' })
+      return res
+        .status(401)
+        .json({ field: 'currentPassword', message: 'Current password is incorrect.' })
     }
 
     const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10)
@@ -319,6 +272,39 @@ router.patch('/password', requireAuth, async (req, res, next) => {
   } catch (error) {
     next(error)
   }
+})
+
+async function sendAddresses(req, res) {
+  const addresses = await prisma.address.findMany({
+    where: { userId: req.user.id },
+    orderBy: { updatedAt: 'desc' },
+  })
+  res.json({ addresses })
+}
+router.get('/addresses', requireAuth, (req, res) => res.json({ addresses: req.user.addresses }))
+router.get('/addresses/:id', requireAuth, (req, res) => {
+  const address = req.user.addresses.find((a) => a.id === req.params.id)
+  if (!address) return res.status(404).json({ message: 'Address not found.' })
+  res.json({ address })
+})
+router.post('/addresses', requireAuth, async (req, res) => {
+  await prisma.address.create({ data: { ...addressSchema.parse(req.body), userId: req.user.id } })
+  await sendAddresses(req, res)
+})
+router.put('/addresses/:id', requireAuth, async (req, res) => {
+  if (!req.user.addresses.some((a) => a.id === req.params.id))
+    return res.status(404).json({ message: 'Address not found.' })
+  await prisma.address.update({
+    where: { id: req.params.id, userId: req.user.id },
+    data: addressSchema.parse(req.body),
+  })
+  await sendAddresses(req, res)
+})
+router.delete('/addresses/:id', requireAuth, async (req, res) => {
+  if (!req.user.addresses.some((a) => a.id === req.params.id))
+    return res.status(404).json({ message: 'Address not found.' })
+  await prisma.address.delete({ where: { id: req.params.id, userId: req.user.id } })
+  await sendAddresses(req, res)
 })
 
 export default router

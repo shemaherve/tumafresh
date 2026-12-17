@@ -1,4 +1,3 @@
-import { deliveredUnits } from '@/services/orderService'
 import { Link } from 'react-router-dom'
 import {
   faArrowRight,
@@ -142,7 +141,7 @@ function Newsletter() {
             const email = e.target.email.value.trim().toLowerCase()
             if (subscribers.includes(email)) return toast.info('Already subscribed.')
             patch({ subscribers: [...subscribers, email] })
-            toast.success('Subscription saved in this demo.')
+            toast.success('Subscription saved.')
             e.target.reset()
           }}
         >
@@ -162,8 +161,8 @@ function Newsletter() {
 export default function Home() {
   const allProducts = useCatalog().filter((p) => p.active)
   const products = allProducts.filter((p) => p.stock)
-  const { orders } = useShop()
-  const sales = deliveredUnits(orders)
+  const { sales } = useShop()
+  const featured = [...allProducts.slice(5), ...allProducts.slice(0, 5)].slice(0, 10)
   return (
     <>
       <Hero />
@@ -171,6 +170,7 @@ export default function Home() {
         <Categories />
       </div>
       <Shelf title="Newest products" items={allProducts} to="/shop?sort=new" />
+      <Shelf title="Products" items={featured} to="/shop" limit={10} />
       <Shelf
         title="Popular fresh products"
         items={[...products].sort((a, b) => b.popularity - a.popularity)}
@@ -193,7 +193,9 @@ export default function Home() {
       </section>
       <Shelf
         title="Best sellers"
-        items={[...products].sort((a, b) => (sales[b.id] || 0) - (sales[a.id] || 0))}
+        items={products
+          .filter((p) => sales[p.id])
+          .sort((a, b) => (sales[b.id] || 0) - (sales[a.id] || 0))}
         to="/shop?sort=sales"
       />
       <Features

@@ -2,10 +2,13 @@ import { Routes, Route, useLocation } from 'react-router-dom'
 import { useEffect, Suspense, lazy, Component } from 'react'
 import CustomerLayout from './layouts/CustomerLayout'
 import Home from './pages/customer/Home'
-import { Skeleton, Failure } from './components/common/Shared'
+import { Skeleton, Failure, Button } from './components/common/Shared'
 import { Categories } from './components/customer/Products'
-import Shop, { Wishlist, Details } from './pages/customer/Shop'
-import { useShop } from './stores/shop'
+import { useStoreData } from './hooks/useStoreData'
+const Shop = lazy(() => import('./pages/customer/Shop'))
+const Wishlist = lazy(() => import('./pages/customer/Shop').then((m) => ({ default: m.Wishlist })))
+const Details = lazy(() => import('./pages/customer/Shop').then((m) => ({ default: m.Details })))
+const Suppliers = lazy(() => import('./pages/customer/Suppliers'))
 const Admin = lazy(() => import('./layouts/AdminLayout'))
 const Auth = lazy(() => import('./layouts/AuthLayout'))
 const authModes = { '/login': 'login', '/register': 'register', '/forgot-password': 'forgot' }
@@ -28,35 +31,44 @@ export default function App() {
   const authMode = authModes[location.pathname.replace(/\/$/, '')]
   const background = authMode ? location.state?.background || { pathname: '/' } : location
   const { pathname, hash } = background
-  useEffect(() => {
-    const shop = useShop.getState()
-    shop.hydrateAuth()
-    shop.hydrateCatalog()
-  }, [])
+  const { loading, error, retry } = useStoreData(background)
   useEffect(() => {
     if (!hash) window.scrollTo(0, 0)
   }, [pathname, hash])
   return (
     <Boundary>
       <Suspense fallback={<Skeleton />}>
-        <Routes location={background}>
-          <Route element={<CustomerLayout />}>
-            <Route index element={<Home />} />
-            <Route path="shop" element={<Shop />} />
-            <Route path="offers" element={<Shop offers />} />
-            <Route path="categories" element={<Categories all />} />
-            <Route path="product/:id" element={<Details key={pathname} />} />
-            <Route path="cart" element={<Cart />} />
-            <Route path="wishlist" element={<Wishlist />} />
-            <Route path="checkout" element={<Checkout />} />
-            <Route path="checkout/payment/:ref?" element={<Payment />} />
-            <Route path="track/:ref?" element={<Tracking />} />
-            <Route path="confirmation/:ref" element={<Tracking confirmation />} />
-            <Route path="account/:tab?/:ref?" element={<Account key={pathname} />} />
-          </Route>
-          <Route path="admin/:module?" element={<Admin />} />
-          <Route path="*" element={<Failure />} />
-        </Routes>
+        {error ? (
+          <div className="wrap page stack">
+            <h1>Unable to load the store</h1>
+            <p role="alert">{error}</p>
+            <Button className="self-start" onClick={retry}>
+              Try again
+            </Button>
+          </div>
+        ) : loading ? (
+          <Skeleton />
+        ) : (
+          <Routes location={background}>
+            <Route element={<CustomerLayout />}>
+              <Route index element={<Home />} />
+              <Route path="supply" element={<Suppliers />} />
+              <Route path="shop" element={<Shop />} />
+              <Route path="offers" element={<Shop offers />} />
+              <Route path="categories" element={<Categories all />} />
+              <Route path="product/:id" element={<Details key={pathname} />} />
+              <Route path="cart" element={<Cart />} />
+              <Route path="wishlist" element={<Wishlist />} />
+              <Route path="checkout" element={<Checkout />} />
+              <Route path="checkout/payment/:ref?" element={<Payment />} />
+              <Route path="track/:ref?" element={<Tracking />} />
+              <Route path="confirmation/:ref" element={<Tracking confirmation />} />
+              <Route path="account/:tab?/:ref?" element={<Account key={pathname} />} />
+            </Route>
+            <Route path="admin/:module?" element={<Admin />} />
+            <Route path="*" element={<Failure />} />
+          </Routes>
+        )}
       </Suspense>
       {authMode && (
         <Suspense fallback={null}>

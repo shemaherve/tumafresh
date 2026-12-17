@@ -12,41 +12,8 @@ import { addressDefaults } from '@/services/locations'
 import { useShop, useCustomer } from '@/stores/shop'
 import { money } from '@/utils/format'
 import { methods, totals, cartItems } from '@/services/orderService'
-export function Summary({ order, children }) {
-  return (
-    <div className="stack">
-      <h3>Order summary</h3>
-      {order.items?.map((p) => (
-        <div className="between text-sm" key={p.id}>
-          <span>
-            {p.qty} × {p.name} / {p.unit}
-          </span>
-          <b>{money(p.price * p.qty)}</b>
-        </div>
-      ))}
-      <hr />
-      <div className="between">
-        <span>Subtotal</span>
-        {money(order.subtotal)}
-      </div>
-      {!!order.discount && (
-        <div className="between text-primary">
-          <span>Discount</span>−{money(order.discount)}
-        </div>
-      )}
-      <div className="between">
-        <span>Delivery fee</span>
-        {order.fee ? money(order.fee) : 'Free'}
-      </div>
-      <hr />
-      <div className="between font-bold text-lg">
-        <span>Total</span>
-        {money(order.total)}
-      </div>
-      {children}
-    </div>
-  )
-}
+import { Summary } from '@/components/customer/Summary'
+
 function NoItems() {
   return (
     <div className="page wrap">
@@ -158,9 +125,9 @@ export function Checkout() {
     },
   })
   if (!items.length) return <NoItems />
-  function submit(values) {
+  async function submit(values) {
     try {
-      const ref = state.placeOrder(pickup ? { ...values, address: settings.pickup } : values)
+      const ref = await state.placeOrder(pickup ? { ...values, address: settings.pickup } : values)
       navigate('/checkout/payment?orderId=' + encodeURIComponent(ref), { replace: true })
     } catch (e) {
       toast.error(e.message)
@@ -180,7 +147,7 @@ export function Checkout() {
           <div className="stack">
             <section className="panel stack">
               <h3>Contact information</h3>
-              <p className="text-sm">Demo checkout. Use sample contact details.</p>
+              <p className="text-sm">Use the contact details for this order.</p>
               <Fields schema={contact} />
             </section>
             <section className="panel stack">
@@ -241,7 +208,9 @@ export function Checkout() {
           </div>
           <aside className="panel">
             <Summary order={{ items, ...totals(items, settings, state.coupon, pickup) }}>
-              <Button disabled={form.formState.isSubmitting}>Proceed to payment</Button>
+              <Button disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting ? 'Preparing order…' : 'Proceed to payment'}
+              </Button>
               <More to="/cart">Review cart</More>
             </Summary>
           </aside>

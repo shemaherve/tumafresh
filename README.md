@@ -1,10 +1,26 @@
 # TumaFresh
 
-A Phase 1 grocery marketplace for Rwanda. The storefront, checkout, customer accounts and administration dashboard share a browser-local demo dataset. The catalog starts with 32 products priced in Rwandan francs. All payments, accounts and messages are simulations.
+TumaFresh is a grocery storefront and administration app for Rwanda. The React client uses an Express API backed by PostgreSQL and Prisma. Prices are in Rwandan francs.
 
-## Start the app
+## API documentation
 
-Use Node.js 22.12 or newer in the Node 22 line and npm. From the project root, run
+Open [Swagger UI](http://localhost:5000/api-docs) once the API starts. The same reference is available through the [Vite proxy](http://localhost:5173/api/docs/). Download the [OpenAPI document](http://localhost:5000/api/openapi.json) or see the [backend guide](backend/README.md) for authentication, test commands and a demonstration workflow.
+
+## Run locally
+
+Use Node.js 22.12 or newer in the Node 22 line and npm. Configure `backend/.env` using [the environment template](backend/.env.example). Keep the database URL, JWT secret and Cloudinary credentials private.
+
+In the first terminal, install the [backend](backend/README.md) and generate its client.
+
+```sh
+cd backend
+npm ci
+npm run prisma:generate
+```
+
+For an empty development database, run `npm run prisma:push`. For a database that has the previous catalog schema, apply [commerce.sql](backend/prisma/commerce.sql) once if the order tables are missing. An up-to-date database needs neither step. The API does not add sample records at startup.
+
+Start the API with `npm run dev`. In a second terminal from the project root, run the [frontend](frontend/README.md).
 
 ```sh
 cd frontend
@@ -12,36 +28,15 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite, normally [the storefront](http://localhost:5173/). Open [administration](http://localhost:5173/admin) in another tab of the same browser profile to manage the same orders. No environment file, external service or database is required.
+Vite serves [the storefront](http://localhost:5173/) and proxies `/api` to port 5000. [Product](http://localhost:5173/shop) opens the full catalog. [Shop](http://localhost:5173/supply) lists suppliers and links to each supplier’s products.
 
-## Explore the demo
+## Store setup and fulfillment
 
-| Account | Username | Email | Demo password |
-| --- | --- | --- | --- |
-| Customer | customer | customer@tumafresh.test | Fresh123 |
-| Administrator | admin | admin@tumafresh.test | Fresh123 |
-| Store clerk | store | store@tumafresh.test | Fresh123 |
+1. Sign in with a staff account. Administrators can set delivery fees, the pickup address and merchant details in [Store settings](http://localhost:5173/admin/settings). Replace all sample payment destinations and verify the codes on the intended phones before accepting payments.
+2. Create products in [Catalog](http://localhost:5173/admin/products). Enter opening stock with an expiration date or receive batches through [Stock in](http://localhost:5173/admin/stock-in). Only unexpired units are available to shoppers. Archive products that have stock history.
+3. At checkout, choose delivery or pickup, review the total and select a payment method. Customers scan the QR code or tap to open the dialer, complete the payment with their provider and send a receipt. The store does not initiate a transfer or request a PIN.
+4. Verify the receipt against the merchant’s records before approving in [Orders](http://localhost:5173/admin/orders). Approval records the payment and deducts stock from the earliest expiring batches in a single transaction. Cancellation returns allocated units to their original batches. Record any provider refund separately in Payments.
+5. For delivery, assign a moto number and optional rider phone in [Delivery & Moto](http://localhost:5173/admin/delivery). The customer can report delivery or a missed delivery on the tracking page. Staff can redispatch a missed order. For pickup, move through packing and ready for pickup before recording collection.
+6. A guest can see the full receipt and confirm delivery in the browser that placed the order. Signed-in customers can also use My Orders. A reference alone shows limited tracking information.
 
-The [sign-in drawer](http://localhost:5173/login) accepts a username or a listed email. The [sign-up drawer](http://localhost:5173/register) collects sample profile details, previews an optional photo and checks that the two password entries match. The profile and a small copy of the photo are saved in this browser. Passwords are discarded. Use the chosen username with `Fresh123` for future demo sign-ins.
-
-Open [Profile](http://localhost:5173/account/profile) from the account menu to edit personal details and an optional emergency contact. The camera button lets you change or remove your photo. Use the tabs for saved addresses, orders and settings. Transaction history is under My orders. Coupons and sign out are in Settings and the account menu.
-
-The clerk sees commerce and inventory navigation. The admin route opens a demo administrator view by default, so you can manage an order without signing out of the storefront.
-
-Try ordering two kilos of Vine Tomatoes with **FRESH10**. The starting price is 1,200 RWF per kilogram. Delivery at 1,500 RWF brings the discounted total to 3,660 RWF. Pickup is free. Delivery is free from 25,000 RWF before discounts. These settings can be changed in administration.
-
-1. Place the order and open its tracking link. Guests can track by reference. Sign in before checkout to also see an order under My orders.
-2. In the admin tab, open Orders and click the new reference. Confirm, pack and dispatch the order. Watch the tracking tab update. A seeded reference is [TF-1033](http://localhost:5173/track/TF-1033).
-3. Inspect Stock overview to see batch movements. Confirmation deducts the earliest usable stock once. Cancellation restores the original allocations. Fulfillment never deducts stock twice.
-4. Manage the payment separately in Payments. Mobile money starts as simulated success, cash starts as pending. No PIN is requested. Record any refund manually. Export the filtered transaction list or sales report as CSV.
-
-## Project map
-
-| Path | Purpose |
-| --- | --- |
-| [frontend](frontend/README.md) | Vite app, route list, commands, mock data and REST migration notes |
-| [frontend/src](frontend/src) | React components, layouts, pages, Zustand store, data and services |
-| [frontend/public/images](frontend/public/images) | Locally hosted WebP assets, with [image prompts](frontend/IMAGES.md) |
-| [backend](backend/README.md) | Reserved for Phase 2 |
-
-Use sample information only. Demo roles control the interface and provide no security. The app stores data in localStorage. Other devices, browser profiles and ports have separate datasets. To restart with the seed data, close other demo tabs, remove the `tumafresh-demo-v1` localStorage key for this site in browser developer tools, and reload. This clears all local demo changes, including uploaded images.
+Use separate browser profiles to test staff and customer sessions simultaneously. Run `npm test` in each project and `npm run lint` and `npm run build` in the frontend.

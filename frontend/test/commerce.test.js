@@ -1,12 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  catalogSeed,
-  adjustStock,
-  withStock,
-  available,
-  expiryStatus,
-} from '../src/services/productService.js'
+import { adjustStock, withStock, available, expiryStatus } from '../src/services/productService.js'
+import { products, categories, suppliers, batches } from '../src/data/catalog.js'
 import { orderSeed } from '../src/data/orders.js'
 import {
   totals,
@@ -24,7 +19,22 @@ import {
 import { customers } from '../src/data/people.js'
 import { day } from '../src/utils/format.js'
 const fresh = () => ({
-  ...orderSeed(catalogSeed()),
+  ...orderSeed({
+    products,
+    categories,
+    suppliers,
+    batches,
+    movements: batches
+      .filter((b) => b.qty)
+      .map((b) => ({
+        id: 'IN-' + b.id,
+        product: b.product,
+        batch: b.id,
+        qty: b.qty,
+        date: b.received,
+        reason: 'Received',
+      })),
+  }),
   customers,
   cart: { 1: 2 },
   session: customers[0].id,

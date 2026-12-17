@@ -149,9 +149,9 @@ export function Dates({ from, to, setFrom, setTo }) {
     </>
   )
 }
-export function guarded(action) {
+export async function guarded(action) {
   try {
-    action()
+    await action()
   } catch (error) {
     toast.error(error.message)
   }

@@ -119,11 +119,14 @@ function AuthForm({ mode }) {
       })
       state.setAuth(user, token)
       toast.success('Signed in as ' + user.name)
-      if (user.isAdmin) {
-        navigate('/admin', { replace: true })
-      } else {
-        navigate(location.state?.from || location.state?.background || '/', { replace: true })
-      }
+      const from = location.state?.from
+      const adminTarget = typeof from === 'string' && /^\/admin(?:[/?]|$)/.test(from)
+      const destination = user.isAdmin
+        ? adminTarget
+          ? from
+          : '/admin'
+        : (!adminTarget && from) || location.state?.background || '/'
+      navigate(destination, { replace: true })
     } catch (error) {
       const data = error.response?.data
       const message = data?.message || 'Invalid username or password.'

@@ -1,20 +1,54 @@
 import express from 'express'
-import crypto from 'node:crypto'
-import { z } from 'zod'
+import {
+  productSchema,
+  categorySchema,
+  supplierSchema,
+  stockSchema,
+  bulkSchema,
+  productFilters,
+  stockFilters,
+} from '../validation/catalog.js'
 import { prisma } from '../lib/prisma.js'
 import { uploadDataUrlToCloudinary } from '../lib/cloudinary.js'
 import { requireAdmin, requireAuth } from '../middleware/auth.js'
-import { seedCatalogIfEmpty } from '../../prisma/catalogData.js'
+import {
+  makeId,
+  kigaliDay,
+  conflict,
+  transaction,
+  storeSettings,
+  settingsSchema,
+  moveBatch,
+  takeStock,
+} from '../lib/store.js'
 
 const router = express.Router()
 
-function kigaliDay(offset = 0) {
-  return new Date(Date.now() + offset * 86400000 + 7200000).toISOString().slice(0, 10)
+// Only public responses are shared. Writes through this API invalidate both
+// the completed result and any older in-flight read, including stock changes
+// from order approval, cancellation or delivery.
+const publicReads = new Map()
+const publicRead = (key, load) => {
+  const current = publicReads.get(key)
+  if (current && current.expires > Date.now()) return current.promise
+  const entry = { expires: Date.now() + 10000 }
+  entry.promise = Promise.resolve()
+    .then(load)
+    .catch((err) => {
+      if (publicReads.get(key) === entry) publicReads.delete(key)
+      throw err
+    })
+  publicReads.set(key, entry)
+  return entry.promise
 }
-
-function makeId(prefix) {
-  return prefix + '-' + crypto.randomBytes(4).toString('hex').toUpperCase()
-}
+router.use((req, res, next) => {
+  if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) {
+    res.once('finish', () => {
+      if (res.statusCode < 400) publicReads.clear()
+    })
+  }
+  next()
+})
 
 function serializeProduct(p) {
   return {
@@ -33,7 +67,7 @@ function serializeProduct(p) {
     images: p.images || [],
     minimum: p.minimum,
     active: p.active,
-    rating: p.rating ?? 4.8,
+    rating: p.rating,
     popularity: p.popularity ?? 0,
     seasonal: p.seasonal,
     createdAt: p.createdAt,
@@ -62,80 +96,162 @@ function serializeMovement(m) {
 }
 
 async function resolveImages(images, folder) {
-  const result = []
-  for (const img of images) {
-    if (typeof img !== 'string' || !img.trim()) continue
-    if (img.startsWith('data:image/')) {
-      const uploaded = await uploadDataUrlToCloudinary(img, folder)
-      result.push(uploaded.url)
-    } else {
-      result.push(img.trim())
-    }
-  }
-  return result
+  return Promise.all(
+    images
+      .filter((img) => img.trim())
+      .map(async (img) => {
+        if (img.startsWith('data:image/')) {
+          const uploaded = await uploadDataUrlToCloudinary(img, folder)
+          return uploaded.url
+        } else {
+          return img.trim()
+        }
+      }),
+  )
 }
 
-const productSchema = z.object({
-  name: z.string().trim().min(1, 'Enter a product name.'),
-  sku: z.string().trim().min(1, 'Enter a SKU.'),
-  category: z.string().trim().optional().default(''),
-  supplier: z.string().trim().optional().default(''),
-  origin: z.string().trim().min(1, 'Enter product origin.'),
-  unit: z.string().trim().min(1, 'Enter selling unit.'),
-  price: z.coerce.number().int().min(1, 'Price must be at least 1 RWF.'),
-  cost: z.coerce.number().int().min(0),
-  previous: z.union([z.coerce.number().int().min(0), z.literal(''), z.null(), z.undefined()]),
-  minimum: z.coerce.number().int().min(0).default(8),
-  stock: z.coerce.number().int().min(0).optional(),
-  expires: z.string().optional(),
-  active: z.boolean().default(true),
-  seasonal: z.boolean().default(false),
-  storage: z.string().trim().min(1, 'Enter storage instructions.'),
-  description: z.string().trim().min(1, 'Enter a description.'),
-  images: z.array(z.string()).min(1, 'Choose at least one product image.'),
-})
+// Keep private inventory records and supplier contact details out of the storefront.
+const categoriesQuery = () => prisma.category.findMany({ orderBy: { createdAt: 'asc' } })
+const publicCategories = () => publicRead('categories', categoriesQuery)
+router.get('/categories', async (_req, res) => res.json({ categories: await publicCategories() }))
 
-const categorySchema = z.object({
-  name: z.string().trim().min(1, 'Enter a category name.'),
-  title: z.string().trim().min(1, 'Enter a shop heading.'),
-  color: z.string().trim().optional().default('#eef6df'),
-  image: z.string().trim().optional(),
-})
-
-const supplierSchema = z.object({
-  name: z.string().trim().min(2, 'Enter supplier name.'),
-  phone: z.string().trim().regex(/^(?:\+?250|0)7\d{8}$/, 'Use 07XXXXXXXX or +2507XXXXXXXX.'),
-  location: z.string().trim().optional(),
-  province: z.string().trim().optional().nullable(),
-  district: z.string().trim().optional().nullable(),
-  sector: z.string().trim().optional().nullable(),
-  cell: z.string().trim().optional().nullable(),
-  village: z.string().trim().optional().nullable(),
-  address: z.string().trim().optional().nullable(),
-  notes: z.string().trim().max(200).optional().nullable(),
-})
-
-// Public catalog feed used by Home, Shop, Product Details, and Admin
-router.get('/catalog', async (_req, res, next) => {
-  try {
-    await seedCatalogIfEmpty(prisma)
-    const [categories, suppliers, products, batches, movements] = await Promise.all([
-      prisma.category.findMany({ orderBy: { createdAt: 'asc' } }),
-      prisma.supplier.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.product.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
-      prisma.batch.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.stockMovement.findMany({ orderBy: { createdAt: 'desc' } }),
-    ])
-    res.json({
-      categories,
-      suppliers,
-      products: products.map(serializeProduct),
-      batches: batches.map(serializeBatch),
-      movements: movements.map(serializeMovement),
-    })
-  } catch (error) {
-    next(error)
+async function catalog(admin) {
+  const [categories, suppliers, products, batches, movements, settings, sales] = await Promise.all([
+    admin ? categoriesQuery() : publicCategories(),
+    prisma.supplier.findMany({
+      orderBy: { createdAt: 'desc' },
+      select: admin
+        ? undefined
+        : {
+            id: true,
+            name: true,
+            location: true,
+            district: true,
+            province: true,
+          },
+    }),
+    prisma.product.findMany({
+      where: admin ? {} : { active: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    }),
+    admin
+      ? prisma.batch.findMany({ orderBy: { createdAt: 'desc' } })
+      : prisma.batch.groupBy({
+          by: ['productId'],
+          where: { expires: { gte: kigaliDay() }, qty: { gt: 0 } },
+          _sum: { qty: true },
+        }),
+    admin ? prisma.stockMovement.findMany({ orderBy: { createdAt: 'desc' } }) : [],
+    storeSettings(),
+    admin
+      ? []
+      : prisma.$queryRaw`
+      SELECT item->>'id' AS product, SUM((item->>'qty')::int)::int AS units
+      FROM "Order" CROSS JOIN LATERAL jsonb_array_elements(items) item
+      WHERE status = 'Delivered' GROUP BY item->>'id'`,
+  ])
+  const qty = new Map(batches.map((b) => [b.productId, b._sum?.qty]))
+  return {
+    categories,
+    suppliers,
+    settings,
+    products: products.map((row) => {
+      const p = serializeProduct(row)
+      if (!admin) {
+        delete p.cost
+        delete p.minimum
+        p.stock = qty.get(row.id) || 0
+      }
+      return p
+    }),
+    batches: admin ? batches.map(serializeBatch) : [],
+    movements: movements.map(serializeMovement),
+    sales: Object.fromEntries(sales.map((s) => [s.product, s.units])),
   }
+}
+
+const storefront = () => publicRead('catalog', () => catalog(false))
+router.get('/catalog', async (_req, res) => res.json(await storefront()))
+router.get('/products', async (req, res) => {
+  const { q, category, supplier, inStock } = productFilters.parse(req.query)
+  const { products } = await storefront()
+  res.json({
+    products: products.filter(
+      (p) =>
+        (!q || p.name.toLowerCase().includes(q.toLowerCase())) &&
+        (!category || p.category === category) &&
+        (!supplier || p.supplier === supplier) &&
+        (inStock === undefined || p.stock > 0 === (inStock === 'true')),
+    ),
+  })
+})
+router.get('/suppliers', async (_req, res) => res.json({ suppliers: (await storefront()).suppliers }))
+router.get('/settings', async (_req, res) => res.json({ settings: await storeSettings() }))
+
+function publicItem(name, load) {
+  return async (req, res) => {
+    const row = (await load()).find((item) => item.id === req.params.id)
+    if (!row) throw conflict('Record not found.', 404)
+    res.json({ [name]: row })
+  }
+}
+router.get(
+  '/products/:id',
+  publicItem('product', async () => (await storefront()).products),
+)
+router.get('/categories/:id', publicItem('category', publicCategories))
+router.get(
+  '/suppliers/:id',
+  publicItem('supplier', async () => (await storefront()).suppliers),
+)
+router.get('/stock', requireAuth, requireAdmin, async (req, res) => {
+  const { product: productId } = stockFilters.parse(req.query)
+  const query = { where: { productId }, orderBy: { createdAt: 'desc' } }
+  const [batches, movements] = await Promise.all([
+    prisma.batch.findMany(query),
+    prisma.stockMovement.findMany(query),
+  ])
+  res.json({ batches: batches.map(serializeBatch), movements: movements.map(serializeMovement) })
+})
+router.get('/admin/catalog', requireAuth, requireAdmin, async (_req, res) =>
+  res.json(await catalog(true)),
+)
+router.put('/settings', requireAuth, requireAdmin, async (req, res) => {
+  if (req.user.role !== 'ADMIN') throw conflict('Only administrators can edit store settings.', 403)
+  const data = settingsSchema.parse(req.body)
+  await prisma.storeSettings.upsert({
+    where: { id: 'store' },
+    create: { id: 'store', ...data },
+    update: data,
+  })
+  res.json({ settings: await storeSettings() })
+})
+
+router.post('/stock', requireAuth, requireAdmin, async (req, res) => {
+  const { product: productId, batch, qty, reason, dates, expected } = stockSchema.parse(req.body)
+  const movement = await transaction(async (db) => {
+    if (!dates) return moveBatch(db, productId, batch, qty, reason, expected)
+    if (qty < 1 || dates.received > kigaliDay() || dates.expires < dates.received) {
+      throw conflict('Check the received date, expiration date and quantity.', 400)
+    }
+    const existing = await db.batch.findFirst({
+      where: { id: { equals: batch, mode: 'insensitive' } },
+      select: { id: true },
+    })
+    if (existing) throw conflict('Choose a unique batch number.')
+    await db.batch.create({ data: { id: batch, productId, qty, ...dates } })
+    return db.stockMovement.create({
+      data: {
+        id: makeId('MOV'),
+        productId,
+        batch,
+        qty,
+        reason,
+        date: kigaliDay(),
+      },
+    })
+  })
+  res.status(201).json({ movement: serializeMovement(movement) })
 })
 
 // Products CRUD
@@ -239,7 +355,9 @@ router.patch('/products/:id', requireAuth, requireAdmin, async (req, res, next) 
     const existing = await prisma.product.findUnique({ where: { id } })
     if (!existing) return res.status(404).json({ message: 'Product not found.' })
 
-    const parsed = productSchema.safeParse(req.body)
+    const changes = productSchema.partial().parse(req.body)
+    if (!Object.keys(changes).length) throw conflict('Provide at least one field to update.', 400)
+    const parsed = productSchema.safeParse({ ...serializeProduct(existing), ...changes })
     if (!parsed.success) {
       return res.status(400).json({ message: parsed.error.issues[0].message })
     }
@@ -250,7 +368,10 @@ router.patch('/products/:id', requireAuth, requireAdmin, async (req, res, next) 
     }
 
     const dupSku = await prisma.product.findFirst({
-      where: { id: { not: id }, sku: { equals: data.sku, mode: 'insensitive' } },
+      where: {
+        id: { not: id },
+        sku: { equals: data.sku, mode: 'insensitive' },
+      },
       select: { id: true },
     })
     if (dupSku) {
@@ -263,7 +384,7 @@ router.patch('/products/:id', requireAuth, requireAdmin, async (req, res, next) 
     }
 
     const today = kigaliDay()
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await transaction(async (tx) => {
       const product = await tx.product.update({
         where: { id },
         data: {
@@ -291,59 +412,80 @@ router.patch('/products/:id', requireAuth, requireAdmin, async (req, res, next) 
           orderBy: { expires: 'asc' },
         })
         const currentStock = currentBatches.reduce((sum, b) => sum + b.qty, 0)
+        if (data.expectedStock !== undefined && currentStock !== data.expectedStock)
+          throw conflict('Stock has changed. Refresh the product before editing.')
         const delta = data.stock - currentStock
 
         if (delta > 0) {
           const expires = data.expires || kigaliDay(7)
-          if (expires < today) throw Object.assign(new Error('Expiration date cannot be in the past.'), { status: 400 })
+          if (expires < today)
+            throw Object.assign(new Error('Expiration date cannot be in the past.'), { status: 400 })
           const batchId = makeId('LOT')
           await tx.batch.create({
-            data: { id: batchId, productId: id, qty: delta, received: today, expires },
+            data: {
+              id: batchId,
+              productId: id,
+              qty: delta,
+              received: today,
+              expires,
+            },
           })
           await tx.stockMovement.create({
-            data: { id: makeId('MOV'), productId: id, batch: batchId, qty: delta, date: today, reason: 'Adjustment' },
+            data: {
+              id: makeId('MOV'),
+              productId: id,
+              batch: batchId,
+              qty: delta,
+              date: today,
+              reason: 'Adjustment',
+            },
           })
         } else if (delta < 0) {
-          let left = -delta
-          for (const b of currentBatches) {
-            const take = Math.min(b.qty, left)
-            if (take > 0) {
-              await tx.batch.update({ where: { id: b.id }, data: { qty: b.qty - take } })
-              await tx.stockMovement.create({
-                data: { id: makeId('MOV'), productId: id, batch: b.id, qty: -take, date: today, reason: 'Adjustment' },
-              })
-              left -= take
-            }
-            if (left === 0) break
-          }
+          await takeStock(tx, id, -delta, 'Adjustment', currentBatches)
         }
       }
 
-      const batches = await tx.batch.findMany({ where: { productId: id }, orderBy: { createdAt: 'desc' } })
-      const movements = await tx.stockMovement.findMany({ where: { productId: id }, orderBy: { createdAt: 'desc' } })
-      return { product, batches, movements }
+      return product
     })
 
-    res.json({
-      product: serializeProduct(updated.product),
-      batches: updated.batches.map(serializeBatch),
-      movements: updated.movements.map(serializeMovement),
-    })
+    res.json({ product: serializeProduct(updated) })
   } catch (error) {
     next(error)
   }
 })
 
-router.delete('/products/:id', requireAuth, requireAdmin, async (req, res, next) => {
-  try {
-    const { id } = req.params
-    const existing = await prisma.product.findUnique({ where: { id } })
-    if (!existing) return res.status(404).json({ message: 'Product not found.' })
-    await prisma.product.delete({ where: { id } })
-    res.json({ ok: true, id })
-  } catch (error) {
-    next(error)
-  }
+async function changeProducts(ids, archive) {
+  const where = { id: { in: ids } }
+  await transaction(async (db) => {
+    if (!archive) {
+      const history = await db.stockMovement.findFirst({
+        where: { productId: { in: ids } },
+        select: { id: true },
+      })
+      if (history)
+        throw conflict(
+          'A selected product has stock history. Archive it to preserve the inventory records.',
+        )
+    }
+    const result = archive
+      ? await db.product.updateMany({ where, data: { active: false } })
+      : await db.product.deleteMany({ where })
+    if (result.count !== ids.length)
+      throw ids.length === 1
+        ? conflict('Product not found.', 404)
+        : conflict('Product selection changed. Refresh the catalog.')
+  })
+}
+
+router.post('/products/bulk', requireAuth, requireAdmin, async (req, res) => {
+  const { ids, action } = bulkSchema.parse(req.body)
+  await changeProducts(ids, action === 'archive')
+  res.json({ ok: true })
+})
+
+router.delete('/products/:id', requireAuth, requireAdmin, async (req, res) => {
+  await changeProducts([req.params.id], false)
+  res.json({ ok: true, id: req.params.id })
 })
 
 // Categories CRUD
@@ -359,9 +501,17 @@ router.post('/categories', requireAuth, requireAdmin, async (req, res, next) => 
     })
     if (dup) return res.status(409).json({ message: 'Name already in use.' })
 
-    const resolved = image ? (await resolveImages([image], 'tumafresh/categories'))[0] : '/images/basket.webp'
+    const resolved = image
+      ? (await resolveImages([image], 'tumafresh/categories'))[0]
+      : '/images/basket.webp'
     const category = await prisma.category.create({
-      data: { id: makeId('CA'), name, title, color: color || '#eef6df', image: resolved || '/images/basket.webp' },
+      data: {
+        id: makeId('CA'),
+        name,
+        title,
+        color: color || '#eef6df',
+        image: resolved || '/images/basket.webp',
+      },
     })
     res.status(201).json({ category })
   } catch (error) {
@@ -375,7 +525,9 @@ router.patch('/categories/:id', requireAuth, requireAdmin, async (req, res, next
     const existing = await prisma.category.findUnique({ where: { id } })
     if (!existing) return res.status(404).json({ message: 'Category not found.' })
 
-    const parsed = categorySchema.safeParse(req.body)
+    const changes = categorySchema.partial().parse(req.body)
+    if (!Object.keys(changes).length) throw conflict('Provide at least one field to update.', 400)
+    const parsed = categorySchema.safeParse({ ...existing, ...changes })
     if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message })
     const { name, title, color, image } = parsed.data
 
@@ -388,7 +540,12 @@ router.patch('/categories/:id', requireAuth, requireAdmin, async (req, res, next
     const resolved = image ? (await resolveImages([image], 'tumafresh/categories'))[0] : existing.image
     const category = await prisma.category.update({
       where: { id },
-      data: { name, title, color: color || existing.color, image: resolved || existing.image },
+      data: {
+        name,
+        title,
+        color: color || existing.color,
+        image: resolved || existing.image,
+      },
     })
     res.json({ category })
   } catch (error) {
@@ -422,7 +579,11 @@ router.post('/suppliers', requireAuth, requireAdmin, async (req, res, next) => {
     if (dup) return res.status(409).json({ message: 'This supplier name is already in use.' })
 
     const location =
-      d.location || [d.sector, d.district].filter(Boolean).join(', ') || d.province || d.address || 'Rwanda'
+      d.location ||
+      [d.sector, d.district].filter(Boolean).join(', ') ||
+      d.province ||
+      d.address ||
+      'Rwanda'
 
     const supplier = await prisma.supplier.create({
       data: {
@@ -451,18 +612,27 @@ router.patch('/suppliers/:id', requireAuth, requireAdmin, async (req, res, next)
     const existing = await prisma.supplier.findUnique({ where: { id } })
     if (!existing) return res.status(404).json({ message: 'Supplier not found.' })
 
-    const parsed = supplierSchema.safeParse(req.body)
+    const changes = supplierSchema.partial().parse(req.body)
+    if (!Object.keys(changes).length) throw conflict('Provide at least one field to update.', 400)
+    const parsed = supplierSchema.safeParse({ ...existing, ...changes })
     if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message })
     const d = parsed.data
 
     const dup = await prisma.supplier.findFirst({
-      where: { id: { not: id }, name: { equals: d.name, mode: 'insensitive' } },
+      where: {
+        id: { not: id },
+        name: { equals: d.name, mode: 'insensitive' },
+      },
       select: { id: true },
     })
     if (dup) return res.status(409).json({ message: 'This supplier name is already in use.' })
 
     const location =
-      d.location || [d.sector, d.district].filter(Boolean).join(', ') || d.province || d.address || existing.location
+      d.location ||
+      [d.sector, d.district].filter(Boolean).join(', ') ||
+      d.province ||
+      d.address ||
+      existing.location
 
     const supplier = await prisma.supplier.update({
       where: { id },

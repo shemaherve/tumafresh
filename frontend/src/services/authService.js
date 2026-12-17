@@ -1,9 +1,4 @@
-import { customers, users, roles } from '../data/people.js'
 import { api } from './api.js'
-
-export function peopleSeed() {
-  return { customers, users, roles, session: null, subscribers: [] }
-}
 
 export async function signUpApi(formData) {
   const { data } = await api.post('/auth/signup', formData)
@@ -53,4 +48,3 @@ export async function deleteUserApi(id) {
   const { data } = await api.delete('/users/' + encodeURIComponent(id))
   return data
 }
-

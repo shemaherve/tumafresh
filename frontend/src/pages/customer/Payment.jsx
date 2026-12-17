@@ -21,7 +21,7 @@ function QrDialCode({ value, dialUri, label }) {
   const [src, setSrc] = useState('')
   useEffect(() => {
     let active = true
-    QRCode.toDataURL(value, { width: 176, margin: 1, color: { dark: '#17251b', light: '#ffffff' } })
+    QRCode.toDataURL(value, { width: 240, margin: 4, color: { dark: '#17251b', light: '#ffffff' } })
       .then((url) => {
         if (active) setSrc(url)
       })
@@ -31,7 +31,7 @@ function QrDialCode({ value, dialUri, label }) {
     }
   }, [value])
   return (
-    <div className="text-center grid justify-items-center gap-3 pt-4 border-t">
+    <div className="text-center grid justify-items-center gap-3 pt-4 border-t sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
       <p className="text-[11px] font-semibold tracking-wider uppercase text-dim">{label}</p>
       <a
         href={dialUri}
@@ -62,8 +62,9 @@ export default function Payment() {
   const state = useShop()
   const order = state.orders.find((o) => o.id === orderId)
   const tx = state.transactions.find((t) => t.order === orderId)
+  const options = paymentOptions(state.settings)
   const [selected, setSelected] = useState(
-    () => paymentOptions.find((p) => p.id === order?.method)?.id || paymentOptions[0].id,
+    () => options.find((p) => p.id === order?.method)?.id || options[0].id,
   )
   const [copied, setCopied] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -73,7 +74,8 @@ export default function Payment() {
   const [receiptName, setReceiptName] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (!order) {
+  const [sending, setSending] = useState(false)
+  if (!order || order.trackingOnly) {
     return (
       <div className="wrap page max-w-xl">
         <Empty title="Order not found">
@@ -83,7 +85,11 @@ export default function Payment() {
     )
   }
 
-  if (order.status !== 'Pending' || tx?.status === 'Successful' || order.receiptImage) {
+  if (
+    order.status !== 'Pending' ||
+    tx?.status === 'Successful' ||
+    (order.receiptImage && tx?.status !== 'Failed')
+  ) {
     return (
       <div className="wrap page max-w-xl">
         <div className="panel stack text-center py-8">
@@ -107,7 +113,7 @@ export default function Payment() {
 
   async function copyCode(text) {
     try {
-      await navigator.clipboard?.writeText(text)
+      await navigator.clipboard.writeText(text)
       setCopied(text)
       toast.success('Merchant code copied')
       setTimeout(() => setCopied(''), 2000)
@@ -132,7 +138,7 @@ export default function Payment() {
     }
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
     const cleanPhone = phone.trim()
     if (!phoneRegex.test(cleanPhone)) {
@@ -144,17 +150,21 @@ export default function Payment() {
       return toast.error('Please upload your payment screenshot or receipt.')
     }
     try {
-      state.submitPayment(order.id, { method: selected, phone: cleanPhone, receiptImage: receipt })
+      if (sending) return
+      setSending(true)
+      await state.submitPayment(order.id, { method: selected, phone: cleanPhone, receiptImage: receipt })
       setModalOpen(false)
       toast.success('Payment details sent. Your order is pending approval.')
       navigate('/track/' + encodeURIComponent(order.id), { replace: true })
     } catch (err) {
       toast.error(err.message)
+    } finally {
+      setSending(false)
     }
   }
 
   return (
-    <div className="wrap page max-w-2xl">
+    <div className="wrap page max-w-3xl">
       <div className="between flex-wrap mb-6">
         <div>
           <h1>Complete payment</h1>
@@ -162,11 +172,16 @@ export default function Payment() {
             Order <b>{order.id}</b> · Total due <b>{money(order.total)}</b>
           </p>
         </div>
-        <More to="/cart">Back to cart</More>
+        <More to={'/track/' + order.id}>Order details</More>
       </div>
 
       <div className="stack">
-        {paymentOptions.map((option) => {
+        {!state.settings.configured && (
+          <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Sample merchant details. Use a sample receipt and avoid sending funds.
+          </p>
+        )}
+        {options.map((option) => {
           const active = selected === option.id
           const badge = badges[option.id]
           return (
@@ -174,7 +189,7 @@ export default function Payment() {
               key={option.id}
               className={
                 'rounded-xl border bg-white transition-colors ' +
-                (active ? 'border-foreground ring-1 ring-foreground/15' : 'border-border')
+                (active ? 'border-primary ring-1 ring-primary/15' : 'border-border')
               }
             >
               <label className="flex items-center gap-3 p-4 cursor-pointer">
@@ -199,39 +214,41 @@ export default function Payment() {
 
               {active && (
                 <div className="px-4 pb-5 pt-1">
-                  <div className="rounded-lg border bg-muted/40 p-4 sm:p-5 stack max-w-md mx-auto">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-dim">
-                      {option.instructionTitle}
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        readOnly
-                        aria-label={option.label + ' USSD code'}
-                        value={option.ussd}
-                        className="font-mono font-semibold bg-white"
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label="Copy code"
-                        onClick={() => copyCode(option.ussd)}
-                      >
-                        <Icon icon={copied === option.ussd ? faCheck : faCopy} />
-                      </Button>
-                    </div>
-                    <div className="text-xs text-dim grid gap-1">
-                      <span>
-                        Name: <b className="text-foreground">{option.merchantName}</b>
-                      </span>
-                      {option.account && (
+                  <div className="rounded-lg border bg-muted/40 p-4 sm:p-5 grid gap-4 items-center sm:grid-cols-2">
+                    <div className="grid gap-3 min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-dim">
+                        {option.instructionTitle}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          readOnly
+                          aria-label={option.label + ' USSD code'}
+                          value={option.ussd}
+                          className="font-mono font-semibold bg-white"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Copy code"
+                          onClick={() => copyCode(option.ussd)}
+                        >
+                          <Icon icon={copied === option.ussd ? faCheck : faCopy} />
+                        </Button>
+                      </div>
+                      <div className="text-xs text-dim grid gap-1">
                         <span>
-                          Account: <b className="text-foreground font-mono">{option.account}</b>
+                          Name: <b className="text-foreground">{option.merchantName}</b>
                         </span>
-                      )}
+                        {option.account && (
+                          <span>
+                            Account: <b className="text-foreground font-mono">{option.account}</b>
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <QrDialCode
-                      value={option.qrValue}
+                      value={option.dialUri}
                       dialUri={option.dialUri}
                       label={option.scanLabel}
                     />
@@ -246,7 +263,7 @@ export default function Payment() {
           <Button
             type="button"
             onClick={openConfirmModal}
-            className="h-12 px-8 bg-foreground text-white hover:bg-primary font-bold tracking-wide"
+            className="h-12 px-8 font-bold tracking-wide w-full sm:w-auto"
           >
             PAY {money(order.total).toUpperCase()}
           </Button>
@@ -293,7 +310,9 @@ export default function Payment() {
               className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-primary/40 bg-muted/50 px-4 py-4 cursor-pointer hover:bg-accent/50 text-sm text-dim"
             >
               <Icon icon={faCloudArrowUp} className="text-primary" />
-              <span>{receiptName || 'Choose screenshot or receipt image (JPG, PNG, WebP)'}</span>
+              <span className="break-words min-w-0">
+                {receiptName || 'Choose screenshot or receipt image (JPG, PNG, WebP)'}
+              </span>
             </label>
             <input
               id="receipt-upload"
@@ -328,8 +347,8 @@ export default function Payment() {
             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy}>
-              Send
+            <Button type="submit" disabled={busy || sending}>
+              {sending ? 'Sending…' : 'Send'}
             </Button>
           </div>
         </form>

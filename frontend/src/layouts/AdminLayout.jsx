@@ -1,5 +1,5 @@
 import { Link, NavLink, Navigate, useParams, useNavigate, useLocation } from 'react-router-dom'
-import { lazy, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import {
   faBars,
@@ -28,16 +28,30 @@ import {
   faChevronRight,
   faXmark,
 } from '@fortawesome/free-solid-svg-icons'
-import { Logo, Icon, Crumbs, Search, Modal, Empty, Button, Failure, Skeleton } from '@/components/common/Shared'
+import {
+  Logo,
+  Icon,
+  Crumbs,
+  Search,
+  Modal,
+  Empty,
+  Button,
+  Failure,
+  Skeleton,
+} from '@/components/common/Shared'
 import { matches } from '@/utils/format'
 import { useShop, useAdminUser } from '@/stores/shop'
-import Products from '@/pages/admin/Products'
-import Inventory from '@/pages/admin/Inventory'
-import { Orders, Transactions, Reports } from '@/pages/admin/Commerce'
-import Delivery from '@/pages/admin/Delivery'
-import Supply from '@/pages/admin/Supply'
-import Users from '@/pages/admin/Users'
-import AdminProfile from '@/pages/admin/Profile'
+const Products = lazy(() => import('@/pages/admin/Products'))
+const Inventory = lazy(() => import('@/pages/admin/Inventory'))
+const commerce = (name) =>
+  lazy(() => import('@/pages/admin/Commerce').then((m) => ({ default: m[name] })))
+const Orders = commerce('Orders')
+const Transactions = commerce('Transactions')
+const Reports = commerce('Reports')
+const Delivery = lazy(() => import('@/pages/admin/Delivery'))
+const Supply = lazy(() => import('@/pages/admin/Supply'))
+const Users = lazy(() => import('@/pages/admin/Users'))
+const AdminProfile = lazy(() => import('@/pages/admin/Profile'))
 import { Directory, Settings } from '@/pages/admin/Directory'
 import '@/styles/admin.css'
 const Dashboard = lazy(() => import('@/pages/admin/Dashboard'))
@@ -97,9 +111,9 @@ const sections = [
     'Users & Access',
     faUsers,
     [
-      ['customers', 'Customers', faPeopleGroup, Directory, 'Commerce'],
+      ['customers', 'Customers', faPeopleGroup, Users, 'Administration'],
       ['users', 'Registered users', faUsers, Users, 'Administration'],
-      ['roles', 'Roles & permissions', faUserShield, Directory, 'Administration'],
+      ['roles', 'Roles & permissions', faUserShield, Users, 'Administration'],
     ],
   ],
   [
@@ -142,7 +156,7 @@ export default function AdminLayout() {
     navigate = useNavigate(),
     location = useLocation()
   const state = useShop(),
-    { roles, notifications, patch, authReady, clearAuth } = state
+    { notifications, patch, authReady, clearAuth } = state
   const user = useAdminUser()
   const [collapsed, collapse] = useState(false),
     [mobile, setMobile] = useState(mobileScreen.matches),
@@ -159,15 +173,18 @@ export default function AdminLayout() {
     return () => mobileScreen.removeEventListener('change', changeLayout)
   }, [])
   if (!authReady) return <Skeleton />
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />
-  const userPermissions = roles.find((r) => r.id === user.role)?.permissions || []
+  if (!user)
+    return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
+  const userPermissions =
+    user.role === 'manager'
+      ? ['Commerce', 'Inventory', 'Finance', 'Administration']
+      : ['Commerce', 'Inventory']
   const allowed = sections
     .map(([title, icon, links]) => [
       title,
       icon,
       links.filter(
-        ([, , , , perm]) =>
-          perm === 'Overview' || perm === 'Profile' || userPermissions.includes(perm),
+        ([, , , , perm]) => perm === 'Overview' || perm === 'Profile' || userPermissions.includes(perm),
       ),
     ])
     .filter(([, , links]) => links.length > 0)
@@ -179,19 +196,19 @@ export default function AdminLayout() {
     open('')
     setQuery('')
   }
-  const toggleGroup = (title) => {
+  const toggleGroup = (title, expanded) => {
     if (collapsed && !mobile) {
       collapse(false)
       setOpenGroups((prev) => ({ ...prev, [title]: true }))
       return
     }
-    setOpenGroups((prev) => ({ ...prev, [title]: !prev[title] }))
+    setOpenGroups((prev) => ({ ...prev, [title]: !expanded }))
   }
   const sidebar = (
     <nav className="side-nav" aria-label="Administration">
       {allowed.map(([title, groupIcon, links]) => {
         const hasActive = links.some(([path]) => path === module)
-        const expanded = openGroups[title] ?? hasActive
+        const expanded = openGroups[title] ?? (hasActive || !mobile)
         return (
           <div key={title} className="side-nav-group">
             <button
@@ -199,14 +216,11 @@ export default function AdminLayout() {
               className={'side-nav-trigger ' + (hasActive ? 'has-active' : '')}
               aria-expanded={expanded}
               title={title}
-              onClick={() => toggleGroup(title)}
+              onClick={() => toggleGroup(title, expanded)}
             >
               <Icon icon={groupIcon} />
               <span>{title}</span>
-              <Icon
-                icon={expanded ? faChevronDown : faChevronRight}
-                className="side-nav-chevron"
-              />
+              <Icon icon={expanded ? faChevronDown : faChevronRight} className="side-nav-chevron" />
             </button>
             {expanded && (
               <div className="side-subnav">
@@ -230,21 +244,24 @@ export default function AdminLayout() {
       })}
     </nav>
   )
-  const results = pages
-    .flatMap(([key, name]) => {
-      const entries = [{ url: '/admin/' + key, text: name }]
-      const dataKey = key === 'supply' ? 'suppliers' : key
-      if (['products', 'orders', 'customers', 'suppliers', 'transactions'].includes(dataKey)) {
-        for (const row of state[dataKey])
-          entries.push({
-            url: '/admin/' + key + '?view=' + row.id,
-            text: name + ' · ' + (row.name || row.order) + ' · ' + (row.sku || row.id),
+  const results =
+    dialog === 'Search'
+      ? pages
+          .flatMap(([key, name]) => {
+            const entries = [{ url: '/admin/' + key, text: name }]
+            const dataKey = key === 'supply' ? 'suppliers' : key
+            if (['products', 'orders', 'customers', 'suppliers', 'transactions'].includes(dataKey)) {
+              for (const row of state[dataKey])
+                entries.push({
+                  url: '/admin/' + key + '?view=' + row.id,
+                  text: name + ' · ' + (row.name || row.order) + ' · ' + (row.sku || row.id),
+                })
+            }
+            return entries
           })
-      }
-      return entries
-    })
-    .filter((r) => matches(query, r.text))
-    .slice(0, 10)
+          .filter((r) => matches(query, r.text))
+          .slice(0, 10)
+      : []
   const Screen = route?.[3]
   return (
     <div className={'admin ' + (collapsed ? 'collapsed' : '')}>
@@ -345,15 +362,12 @@ export default function AdminLayout() {
           </div>
         </div>
         <main className="admin-content">
-          <Crumbs
-            items={[
-              ['Administration', '/admin'],
-              [route?.[1] || 'Unavailable'],
-            ]}
-          />
+          <Crumbs items={[['Administration', '/admin'], [route?.[1] || 'Unavailable']]} />
           <h1>{route?.[1]}</h1>
           {Screen ? (
-            <Screen key={module} module={module} />
+            <Suspense fallback={<Skeleton />}>
+              <Screen key={module} module={module} />
+            </Suspense>
           ) : (
             <Failure title="Module unavailable for this role" />
           )}

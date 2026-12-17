@@ -18,20 +18,25 @@ export function Orders() {
   }))
   const order = rows.find((o) => o.id === params.get('view'))
   const closed = ['Cancelled', 'Delivered'].includes(order?.status)
+  const transaction = state.transactions.find((t) => t.order === order?.id)
   const next =
-    order?.status === 'Not delivered'
-      ? 'Out for delivery'
-      : stages[stages.indexOf(order?.status) + 1]
+    order?.status === 'Order confirmed'
+      ? 'Packing'
+      : order?.status === 'Packing'
+        ? 'Ready for dispatch'
+        : order?.delivery === 'Pickup' && order?.status === 'Ready for dispatch'
+          ? 'Delivered'
+          : null
   function progress(status) {
-    guarded(() => {
-      state.progress(order.id, status)
+    guarded(async () => {
+      await state.progress(order.id, status)
       confirm(false)
       toast.success('Order updated')
     })
   }
   function approve() {
-    guarded(() => {
-      state.approveOrder(order.id)
+    guarded(async () => {
+      await state.approveOrder(order.id)
       toast.success('Payment approved and order confirmed')
     })
   }
@@ -57,7 +62,11 @@ export function Orders() {
           ['Customer', 'name'],
           ['Date', (o) => dateText(o.date)],
           ['Method', 'delivery'],
-          ['Moto #', (o) => (o.motoNumber ? <span className="font-mono font-semibold">{o.motoNumber}</span> : '—')],
+          [
+            'Moto #',
+            (o) =>
+              o.motoNumber ? <span className="font-mono font-semibold">{o.motoNumber}</span> : '—',
+          ],
           ['Total', (o) => money(o.total)],
           ['Payment', (o) => <Status>{o.payment}</Status>],
           statusColumn,
@@ -85,11 +94,15 @@ export function Orders() {
               {!closed && (
                 <>
                   {order.status === stages[0] ? (
-                    <Button onClick={approve}>Approve &amp; Confirm order</Button>
+                    transaction?.submittedAt && transaction.status === 'Pending' ? (
+                      <Button onClick={approve}>Approve &amp; Confirm order</Button>
+                    ) : (
+                      <p className="py-2 text-sm">Awaiting payment receipt</p>
+                    )
                   ) : (
                     next && (
                       <Button onClick={() => progress(next)}>
-                        Mark as {next}
+                        {next === 'Delivered' ? 'Mark as collected' : 'Mark as ' + next}
                       </Button>
                     )
                   )}
@@ -126,8 +139,8 @@ export function Orders() {
         onClose={() => confirm(false)}
         onConfirm={() => progress('Cancelled')}
       >
-        Allocated items will be restored to their original batches. Update the simulated refund
-        separately in Payments.
+        Allocated items will be restored to their original batches. Record any refund separately in
+        Payments.
       </Confirm>
     </div>
   )
@@ -223,13 +236,12 @@ export function Transactions({ module }) {
             className="stack"
             onSubmit={(e) => {
               e.preventDefault()
-              state.save('transactions', {
-                id: view.id,
-                order: view.order,
-                status: e.target.payment.value,
+              const status = e.nativeEvent.submitter.value
+              guarded(async () => {
+                await state.setPayment(view.order, status)
+                set({})
+                toast.success('Payment status updated')
               })
-              set({})
-              toast.success('Payment status updated')
             }}
           >
             <h3>
@@ -246,7 +258,9 @@ export function Transactions({ module }) {
             </p>
             {view.receiptImage && (
               <div className="grid gap-1.5">
-                <span className="text-xs font-medium text-dim">Uploaded payment receipt</span>
+                <a className="more text-sm" href={view.receiptImage} target="_blank" rel="noreferrer">
+                  View full payment receipt
+                </a>
                 <img
                   src={view.receiptImage}
                   alt={'Payment receipt for ' + view.order}
@@ -254,12 +268,12 @@ export function Transactions({ module }) {
                 />
               </div>
             )}
-            {view.status === 'Pending' && (
+            {view.status === 'Pending' && view.submittedAt && view.orderStatus === 'Pending' && (
               <Button
                 type="button"
                 onClick={() => {
-                  guarded(() => {
-                    state.approveOrder(view.order)
+                  guarded(async () => {
+                    await state.approveOrder(view.order)
                     set({})
                     toast.success('Payment approved and order confirmed')
                   })
@@ -268,11 +282,17 @@ export function Transactions({ module }) {
                 Approve payment &amp; Confirm order
               </Button>
             )}
-            <label>
-              Payment status
-              <Select name="payment" defaultValue={view.status} options={paymentStates} />
-            </label>
-            <Button variant="outline">Save payment status</Button>
+            {view.status === 'Successful' && view.orderStatus === 'Cancelled' && (
+              <Button variant="outline" type="submit" name="payment" value="Refunded">
+                Record refund
+              </Button>
+            )}
+            {view.status === 'Pending' && view.submittedAt && (
+              <Button variant="outline" type="submit" name="payment" value="Failed">
+                Request new receipt
+              </Button>
+            )}
+            {!view.submittedAt && <p>Awaiting payment receipt</p>}
           </form>
         )}
       </Modal>

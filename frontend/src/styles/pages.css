@@ -55,7 +55,9 @@
 }
 .checkout aside {
   position: sticky;
-  top: 18px;
+  top: 138px;
+  max-height: calc(100dvh - 154px);
+  overflow-y: auto;
 }
 .cart-row {
   display: flex;
@@ -91,6 +93,7 @@
   }
   .checkout aside {
     position: static;
+    max-height: none;
   }
 }
 @media (max-width: 760px) {
@@ -115,5 +118,23 @@
 @media (max-width: 540px) {
   .form-grid {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .shop-layout .products {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shop-layout .between {
+    flex-wrap: wrap;
+  }
+  .checkout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .filters,
+  .filters .field {
+    max-width: 100%;
+  }
+  .shop-layout > aside {
+    min-width: 0;
   }
 }

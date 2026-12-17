@@ -1,7 +1,7 @@
 import { api } from './api.js'
 
-export async function fetchCatalogApi() {
-  const { data } = await api.get('/catalog')
+export async function fetchCatalogApi(admin = false) {
+  const { data } = await api.get(admin ? '/admin/catalog' : '/catalog')
   return data
 }
 
@@ -15,8 +15,8 @@ export async function updateProductApi(id, payload) {
   return data
 }
 
-export async function deleteProductApi(id) {
-  const { data } = await api.delete('/products/' + encodeURIComponent(id))
+export async function changeProductsApi(ids, action) {
+  const { data } = await api.post('/products/bulk', { ids, action })
   return data
 }
 

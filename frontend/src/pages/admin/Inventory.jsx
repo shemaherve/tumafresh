@@ -3,20 +3,24 @@ import { toast } from 'sonner'
 import { Button, Modal, Field, Select, Status } from '@/components/common/Shared'
 import { FilterTable, Tool, ProductName, statusColumn, guarded } from '@/components/admin/Shared'
 import { useCatalog, useShop } from '@/stores/shop'
-import { adjustStock, expiryStatus, stockStatus } from '@/services/productService'
+import { api } from '@/services/api'
+import { expiryStatus, stockStatus } from '@/services/productService'
 import { day, dateText, id } from '@/utils/format'
 function Movement({ action, product, batch, close }) {
   const state = useShop()
-  const [key, set] = useState(product || state.products[0].id)
+  const [key, set] = useState(product || state.products[0]?.id)
   const adding = action === 'Stock in'
   const lots = state.batches.filter((b) => b.product === key && (b.qty || action === 'Adjustment'))
   const [lot, choose] = useState(batch || lots[0]?.id)
   const current = lots.find((b) => b.id === lot)
   const [batchId] = useState(() => id('LOT'))
+  const [busy, setBusy] = useState(false)
   function submit(e) {
     e.preventDefault()
     const data = Object.fromEntries(new FormData(e.target))
-    guarded(() => {
+    if (busy) return
+    setBusy(true)
+    guarded(async () => {
       const qty =
         action === 'Adjustment' ? Number(data.qty) - current.qty : Number(data.qty) * (adding ? 1 : -1)
       if (
@@ -25,18 +29,18 @@ function Movement({ action, product, batch, close }) {
           state.batches.some((b) => b.id.toLowerCase() === data.batch.trim().toLowerCase()))
       )
         throw Error('Use a unique batch number.')
-      const update = adjustStock(
-        state,
-        key,
-        adding ? data.batch.trim() : lot,
+      await api.post('/stock', {
+        product: key,
+        batch: adding ? data.batch.trim() : lot,
         qty,
-        data.reason || (adding ? 'Received' : action),
-        adding ? { received: data.received, expires: data.expires } : undefined,
-      )
-      state.patch(update)
+        reason: data.reason || (adding ? 'Received' : action),
+        expected: adding ? undefined : current.qty,
+        dates: adding ? { received: data.received, expires: data.expires } : undefined,
+      })
+      await state.hydrateCatalog()
       toast.success('Movement recorded')
       close()
-    })
+    }).finally(() => setBusy(false))
   }
   return (
     <form className="stack" onSubmit={submit}>
@@ -99,7 +103,7 @@ function Movement({ action, product, batch, close }) {
         max={action === 'Stock out' ? current?.qty : 1000000}
         defaultValue={action === 'Adjustment' ? current?.qty : 1}
       />
-      <Button disabled={!adding && !current}>Record movement</Button>
+      <Button disabled={busy || (!adding && !current)}>{busy ? 'Saving…' : 'Record movement'}</Button>
     </form>
   )
 }
@@ -158,6 +162,7 @@ export default function Inventory({ module }) {
         {['Stock in', 'Stock out', 'Adjustment'].map((a) => (
           <Button
             key={a}
+            disabled={!products.length}
             variant={
               a === (stockIn || overview || low ? 'Stock in' : 'Stock out') ? 'default' : 'outline'
             }

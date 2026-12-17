@@ -10,13 +10,19 @@ export function signToken(user) {
 }
 
 export function cookieOptions() {
+  const crossSite = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL)
   return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    sameSite: crossSite ? 'none' : 'lax',
+    secure: crossSite,
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: '/',
   }
+}
+
+export function clearCookieOptions() {
+  const { maxAge: _maxAge, ...options } = cookieOptions()
+  return options
 }
 
 export function sanitizeUser(user) {
@@ -58,12 +64,23 @@ export async function requireAuth(req, res, next) {
       where: { id: payload.sub },
       include: { addresses: { orderBy: { createdAt: 'desc' } } },
     })
-    if (!user) return res.status(401).json({ message: 'Session is no longer valid.' })
+    if (!user) {
+      res.clearCookie(TOKEN_COOKIE, clearCookieOptions())
+      return res.status(401).json({ message: 'Session is no longer valid.' })
+    }
     req.user = user
     next()
-  } catch {
+  } catch (error) {
+    if (!['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name))
+      return next(error)
+    res.clearCookie(TOKEN_COOKIE, clearCookieOptions())
     return res.status(401).json({ message: 'Invalid or expired session.' })
   }
+}
+
+export function optionalAuth(req, res, next) {
+  if (!extractToken(req)) return next()
+  return requireAuth(req, res, next)
 }
 
 export function requireAdmin(req, res, next) {
