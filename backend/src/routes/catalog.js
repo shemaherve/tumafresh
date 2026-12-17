@@ -6,6 +6,7 @@ import {
   stockSchema,
   bulkSchema,
   productFilters,
+  adminProductFilters,
   stockFilters,
 } from '../validation/catalog.js'
 import { prisma } from '../lib/prisma.js'
@@ -113,7 +114,10 @@ async function resolveImages(images, folder) {
 
 async function normalizeProductBody(req, partial = false) {
   const body = { ...(req.body || {}) }
-  if (req.is('multipart/form-data') || req.files?.length) {
+  const uploadedFiles = Array.isArray(req.files)
+    ? req.files
+    : [...(req.files?.image || []), ...(req.files?.images || [])]
+  if (req.is('multipart/form-data') || uploadedFiles.length) {
     for (const key of ['active', 'seasonal']) {
       if (body[key] === 'true') body[key] = true
       else if (body[key] === 'false') body[key] = false
@@ -136,8 +140,9 @@ async function normalizeProductBody(req, partial = false) {
         ? body.images.split(',').map((s) => s.trim())
         : []
     const fileUrls = await Promise.all(
-      (req.files || []).map((f) => uploadBufferToCloudinary(f.buffer, 'tumafresh/products').then((u) => u.url)),
+      uploadedFiles.map((f) => uploadBufferToCloudinary(f.buffer, 'tumafresh/products').then((u) => u.url)),
     )
+    delete body.image
     const merged = [...fileUrls, ...rawImages.filter(Boolean)]
     if (merged.length || !partial) body.images = merged
     else delete body.images
@@ -267,6 +272,40 @@ router.get('/stock', requireAuth, requireAdmin, async (req, res) => {
 router.get('/admin/catalog', requireAuth, requireAdmin, async (_req, res) =>
   res.json(await catalog(true)),
 )
+router.get('/admin/products', requireAuth, requireAdmin, async (req, res) => {
+  const { q, category, supplier, inStock, active } = adminProductFilters.parse(req.query)
+  const [rows, batches] = await Promise.all([
+    prisma.product.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
+    prisma.batch.groupBy({
+      by: ['productId'],
+      where: { expires: { gte: kigaliDay() }, qty: { gt: 0 } },
+      _sum: { qty: true },
+    }),
+  ])
+  const qty = new Map(batches.map((b) => [b.productId, b._sum?.qty]))
+  const products = rows
+    .map((row) => ({ ...serializeProduct(row), stock: qty.get(row.id) || 0 }))
+    .filter(
+      (p) =>
+        (!q || p.name.toLowerCase().includes(q.toLowerCase()) || p.sku.toLowerCase().includes(q.toLowerCase())) &&
+        (!category || p.category === category) &&
+        (!supplier || p.supplier === supplier) &&
+        (active === undefined || p.active === (active === 'true')) &&
+        (inStock === undefined || p.stock > 0 === (inStock === 'true')),
+    )
+  res.json({ products })
+})
+router.get('/admin/products/:id', requireAuth, requireAdmin, async (req, res) => {
+  const [row, sum] = await Promise.all([
+    prisma.product.findUnique({ where: { id: req.params.id } }),
+    prisma.batch.aggregate({
+      where: { productId: req.params.id, expires: { gte: kigaliDay() }, qty: { gt: 0 } },
+      _sum: { qty: true },
+    }),
+  ])
+  if (!row) throw conflict('Product not found.', 404)
+  res.json({ product: { ...serializeProduct(row), stock: sum._sum?.qty || 0 } })
+})
 router.put('/settings', requireAuth, requireAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') throw conflict('Only administrators can edit store settings.', 403)
   const data = settingsSchema.parse(req.body)
@@ -305,8 +344,13 @@ router.post('/stock', requireAuth, requireAdmin, async (req, res) => {
   res.status(201).json({ movement: serializeMovement(movement) })
 })
 
+const productUpload = upload.fields([
+  { name: 'image', maxCount: 8 },
+  { name: 'images', maxCount: 8 },
+])
+
 // Products CRUD
-router.post('/products', requireAuth, requireAdmin, upload.array('images', 8), async (req, res, next) => {
+router.post('/products', requireAuth, requireAdmin, productUpload, async (req, res, next) => {
   try {
     const body = await normalizeProductBody(req, false)
     const parsed = productSchema.safeParse(body)
@@ -401,7 +445,7 @@ router.post('/products', requireAuth, requireAdmin, upload.array('images', 8), a
   }
 })
 
-router.patch('/products/:id', requireAuth, requireAdmin, upload.array('images', 8), async (req, res, next) => {
+router.patch('/products/:id', requireAuth, requireAdmin, productUpload, async (req, res, next) => {
   try {
     const { id } = req.params
     const existing = await prisma.product.findUnique({ where: { id } })

@@ -131,6 +131,7 @@ const user = object({
   createdAt: timestamp,
 })
 const productInput = input(catalog.productSchema)
+delete productInput.properties.expectedStock
 productInput.properties.images.description =
   'At least one image path, HTTPS URL or base64 image data URL.'
 productInput.properties.stock.description = 'Opening quantity. Omit or set to zero for an empty product.'
@@ -209,6 +210,15 @@ export const schemas = {
     ['previous'],
   ),
   StaffProduct: object({ ...publicProduct, cost: integer(600), minimum: integer(5) }, ['previous']),
+  AdminProduct: object(
+    {
+      ...publicProduct,
+      cost: integer(600),
+      minimum: integer(5),
+      stock: { ...integer(15), description: 'Units remaining in unexpired batches.' },
+    },
+    ['previous'],
+  ),
   ProductCreated: object({
     product: ref('StaffProduct'),
     batch: ref('BatchOrNull'),
@@ -314,13 +324,17 @@ for (const name of ['SignUp', 'ProfileUpdate', 'CreateUser', 'UpdateUser']) {
 }
 schemas.ProductInputForm = {
   ...schemas.ProductInput,
+  required: (schemas.ProductInput.required || []).filter((k) => k !== 'images'),
   properties: {
     ...schemas.ProductInput.properties,
+    image: {
+      ...file,
+      description: 'Upload a product picture directly to Cloudinary (JPG, PNG, or WebP).',
+    },
     images: {
       type: 'array',
       items: file,
-      minItems: 1,
-      description: 'Upload one or more product images (JPG, PNG, or WebP).',
+      description: 'Or upload multiple product pictures (JPG, PNG, or WebP).',
     },
   },
 }
@@ -328,10 +342,14 @@ schemas.ProductPatchForm = {
   ...schemas.ProductPatch,
   properties: {
     ...schemas.ProductPatch.properties,
+    image: {
+      ...file,
+      description: 'Upload a replacement product picture directly to Cloudinary (JPG, PNG, or WebP).',
+    },
     images: {
       type: 'array',
       items: file,
-      description: 'Upload replacement product images (JPG, PNG, or WebP).',
+      description: 'Or upload multiple replacement product pictures (JPG, PNG, or WebP).',
     },
   },
 }

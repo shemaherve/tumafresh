@@ -8,6 +8,7 @@ import { useShop } from '@/stores/shop'
 import { stages, methods, transactionsFor, paymentStates } from '@/services/orderService'
 import { dateText, downloadCsv, money, matches } from '@/utils/format'
 import { Receipt } from '@/pages/customer/Tracking'
+export { default as Reports } from './Reports'
 export function Orders() {
   const state = useShop(),
     [params, set] = useSearchParams(),
@@ -296,57 +297,6 @@ export function Transactions({ module }) {
           </form>
         )}
       </Modal>
-    </div>
-  )
-}
-export function Reports() {
-  const state = useShop(),
-    { controls, inRange } = useDates()
-  const paid = transactionsFor(state).filter((t) => t.status === 'Successful' && inRange(t))
-  const rows = state.categories.map((c) => {
-    const items = paid.flatMap((t) => t.items).filter((p) => p.category === c.id)
-    return {
-      ...c,
-      qty: items.reduce((n, p) => n + p.qty, 0),
-      amount: items.reduce((n, p) => n + p.qty * p.price, 0),
-    }
-  })
-  const sum = (key) => paid.reduce((n, t) => n + t[key], 0)
-  return (
-    <div className="stack">
-      <div className="admin-filters">
-        {controls}
-        <Button
-          onClick={() =>
-            downloadCsv(
-              'sales',
-              ['Category', 'Units', 'Product sales (RWF)'],
-              rows.map((c) => [c.name, c.qty, c.amount]),
-            )
-          }
-        >
-          Export CSV
-        </Button>
-      </div>
-      <div className="stats">
-        {[
-          ['Product sales', sum('subtotal')],
-          ['Discounts', sum('discount')],
-          ['Delivery fees', sum('fee')],
-          ['Revenue', sum('total')],
-        ].map(([label, n]) => (
-          <Stat key={label} title={label} value={money(n)} />
-        ))}
-      </div>
-      <p>Successful payments only. Product sales are shown before discounts and delivery fees.</p>
-      <Table
-        rows={rows}
-        columns={[
-          ['Category', 'name'],
-          ['Units sold', 'qty'],
-          ['Product sales', (r) => money(r.amount)],
-        ]}
-      />
     </div>
   )
 }

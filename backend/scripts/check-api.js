@@ -218,6 +218,10 @@ async function exercise(tx) {
   const listed = (await call('getProduct', { id: productId })).product
   assert.equal(listed.stock, 5)
   assert.ok(!('cost' in listed))
+  const staffListed = (await adminCall('listAllProducts', { query: '?q=' + prefix })).products
+  assert.equal(staffListed.length, 1)
+  assert.equal(staffListed[0].id, productId)
+  assert.equal((await adminCall('getStaffProduct', { id: productId })).product.stock, 5)
   await adminCall('deleteProduct', { id: productId, status: 409 })
   const empty = (await adminCall('createProduct', { body: { ...product, sku: prefix + 'b' } })).product
     .id

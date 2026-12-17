@@ -1,5 +1,5 @@
 import { ref, list, object, input, sample, schemas } from './schemas.js'
-import { productFilters, stockFilters } from '../validation/catalog.js'
+import { productFilters, adminProductFilters, stockFilters } from '../validation/catalog.js'
 
 const groups = {
   System: 'Check database connectivity.',
@@ -274,7 +274,7 @@ route('Catalog', 'get', '/admin/catalog', 'getStaffCatalog', 'Load the staff cat
   result: 'StaffCatalog',
   note: 'Includes archived items, costs, supplier contacts, batches and stock movements. Exclude expired batches when calculating available stock.',
 })
-route('Products', 'get', '/products', 'listProducts', 'Search active products', {
+route('Products', 'get', '/products', 'listProducts', 'View all active products (includes product IDs)', {
   result: collection('products', 'Product'),
   errors: [400],
   params: query(productFilters, {
@@ -284,16 +284,47 @@ route('Products', 'get', '/products', 'listProducts', 'Search active products', 
     inStock: 'Use true for saleable products or false for sold-out products.',
   }),
 })
-route('Products', 'get', '/products/{id}', 'getProduct', 'Read one active product', {
+route('Products', 'get', '/products/{id}', 'getProduct', 'View active product by product ID', {
   result: wrap('product', 'Product'),
 })
+route(
+  'Products',
+  'get',
+  '/admin/products',
+  'listAllProducts',
+  'View all products including archived (with product IDs)',
+  {
+    role: 'staff',
+    result: collection('products', 'AdminProduct'),
+    errors: [400],
+    params: query(adminProductFilters, {
+      q: 'Search part of a product name or SKU.',
+      category: 'Filter by category ID.',
+      supplier: 'Filter by supplier ID.',
+      inStock: 'Use true for saleable products or false for sold-out products.',
+      active: 'Use true for active products or false for archived products.',
+    }),
+    note: 'Returns all products (active and archived) with each product ID, stock count, cost, and supplier.',
+  },
+)
+route(
+  'Products',
+  'get',
+  '/admin/products/{id}',
+  'getStaffProduct',
+  'View any product by product ID (including archived)',
+  {
+    role: 'staff',
+    result: wrap('product', 'AdminProduct'),
+  },
+)
 route('Products', 'post', '/products', 'createProduct', 'Create a product and optional opening batch', {
   role: 'staff',
   status: 201,
   request: body('ProductInput', product, { form: true }),
   result: 'ProductCreated',
   errors: [409],
-  note: 'Use a unique SKU and real category and supplier IDs if specified. Supports JSON image URLs/data URLs or multipart/form-data file upload. A positive opening stock uses the provided expiry or seven days from today. Zero stock returns null batch and movement.',
+  note: 'Use a unique SKU and real category and supplier IDs if specified. In multipart/form-data, choose a file in image (or images) to upload straight to Cloudinary. A positive opening stock uses the provided expiry or seven days from today. Zero stock returns null batch and movement.',
 })
 route('Products', 'patch', '/products/{id}', 'updateProduct', 'Edit product fields or available stock', {
   role: 'staff',

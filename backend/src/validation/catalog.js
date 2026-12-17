@@ -68,4 +68,7 @@ export const productFilters = z.object({
   supplier: z.string().trim().min(1).optional(),
   inStock: z.enum(['true', 'false']).optional(),
 })
+export const adminProductFilters = productFilters.extend({
+  active: z.enum(['true', 'false']).optional(),
+})
 export const stockFilters = z.object({ product: z.string().trim().min(1).optional() })
