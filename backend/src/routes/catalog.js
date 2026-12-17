@@ -9,8 +9,9 @@ import {
   stockFilters,
 } from '../validation/catalog.js'
 import { prisma } from '../lib/prisma.js'
-import { uploadDataUrlToCloudinary } from '../lib/cloudinary.js'
+import { uploadBufferToCloudinary, uploadDataUrlToCloudinary } from '../lib/cloudinary.js'
 import { requireAdmin, requireAuth } from '../middleware/auth.js'
+import { upload } from '../middleware/upload.js'
 import {
   makeId,
   kigaliDay,
@@ -108,6 +109,56 @@ async function resolveImages(images, folder) {
         }
       }),
   )
+}
+
+async function normalizeProductBody(req, partial = false) {
+  const body = { ...(req.body || {}) }
+  if (req.is('multipart/form-data') || req.files?.length) {
+    for (const key of ['active', 'seasonal']) {
+      if (body[key] === 'true') body[key] = true
+      else if (body[key] === 'false') body[key] = false
+      else if (body[key] === '') delete body[key]
+    }
+    for (const key of ['previous', 'expires', 'category', 'supplier', 'stock', 'minimum', 'expectedStock']) {
+      if (body[key] === '') {
+        if (key === 'previous') body[key] = null
+        else delete body[key]
+      }
+    }
+    if (partial) {
+      for (const key of Object.keys(body)) {
+        if (body[key] === '') delete body[key]
+      }
+    }
+    const rawImages = Array.isArray(body.images)
+      ? body.images
+      : typeof body.images === 'string' && body.images.trim()
+        ? body.images.split(',').map((s) => s.trim())
+        : []
+    const fileUrls = await Promise.all(
+      (req.files || []).map((f) => uploadBufferToCloudinary(f.buffer, 'tumafresh/products').then((u) => u.url)),
+    )
+    const merged = [...fileUrls, ...rawImages.filter(Boolean)]
+    if (merged.length || !partial) body.images = merged
+    else delete body.images
+  }
+  return body
+}
+
+async function normalizeCategoryBody(req, partial = false) {
+  const body = { ...(req.body || {}) }
+  if (partial) {
+    for (const key of Object.keys(body)) {
+      if (body[key] === '') delete body[key]
+    }
+  }
+  if (req.file) {
+    const uploaded = await uploadBufferToCloudinary(req.file.buffer, 'tumafresh/categories')
+    body.image = uploaded.url
+  } else if (body.image === '') {
+    delete body.image
+  }
+  return body
 }
 
 // Keep private inventory records and supplier contact details out of the storefront.
@@ -255,9 +306,10 @@ router.post('/stock', requireAuth, requireAdmin, async (req, res) => {
 })
 
 // Products CRUD
-router.post('/products', requireAuth, requireAdmin, async (req, res, next) => {
+router.post('/products', requireAuth, requireAdmin, upload.array('images', 8), async (req, res, next) => {
   try {
-    const parsed = productSchema.safeParse(req.body)
+    const body = await normalizeProductBody(req, false)
+    const parsed = productSchema.safeParse(body)
     if (!parsed.success) {
       return res.status(400).json({ message: parsed.error.issues[0].message })
     }
@@ -289,7 +341,7 @@ router.post('/products', requireAuth, requireAdmin, async (req, res, next) => {
       return res.status(400).json({ message: 'Expiration date cannot be in the past.' })
     }
 
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await transaction(async (tx) => {
       const product = await tx.product.create({
         data: {
           id: productId,
@@ -349,13 +401,14 @@ router.post('/products', requireAuth, requireAdmin, async (req, res, next) => {
   }
 })
 
-router.patch('/products/:id', requireAuth, requireAdmin, async (req, res, next) => {
+router.patch('/products/:id', requireAuth, requireAdmin, upload.array('images', 8), async (req, res, next) => {
   try {
     const { id } = req.params
     const existing = await prisma.product.findUnique({ where: { id } })
     if (!existing) return res.status(404).json({ message: 'Product not found.' })
 
-    const changes = productSchema.partial().parse(req.body)
+    const body = await normalizeProductBody(req, true)
+    const changes = productSchema.partial().parse(body)
     if (!Object.keys(changes).length) throw conflict('Provide at least one field to update.', 400)
     const parsed = productSchema.safeParse({ ...serializeProduct(existing), ...changes })
     if (!parsed.success) {
@@ -489,9 +542,10 @@ router.delete('/products/:id', requireAuth, requireAdmin, async (req, res) => {
 })
 
 // Categories CRUD
-router.post('/categories', requireAuth, requireAdmin, async (req, res, next) => {
+router.post('/categories', requireAuth, requireAdmin, upload.single('image'), async (req, res, next) => {
   try {
-    const parsed = categorySchema.safeParse(req.body)
+    const body = await normalizeCategoryBody(req, false)
+    const parsed = categorySchema.safeParse(body)
     if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message })
     const { name, title, color, image } = parsed.data
 
@@ -519,13 +573,14 @@ router.post('/categories', requireAuth, requireAdmin, async (req, res, next) => 
   }
 })
 
-router.patch('/categories/:id', requireAuth, requireAdmin, async (req, res, next) => {
+router.patch('/categories/:id', requireAuth, requireAdmin, upload.single('image'), async (req, res, next) => {
   try {
     const { id } = req.params
     const existing = await prisma.category.findUnique({ where: { id } })
     if (!existing) return res.status(404).json({ message: 'Category not found.' })
 
-    const changes = categorySchema.partial().parse(req.body)
+    const body = await normalizeCategoryBody(req, true)
+    const changes = categorySchema.partial().parse(body)
     if (!Object.keys(changes).length) throw conflict('Provide at least one field to update.', 400)
     const parsed = categorySchema.safeParse({ ...existing, ...changes })
     if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message })

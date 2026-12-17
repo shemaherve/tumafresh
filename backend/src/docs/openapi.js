@@ -290,18 +290,18 @@ route('Products', 'get', '/products/{id}', 'getProduct', 'Read one active produc
 route('Products', 'post', '/products', 'createProduct', 'Create a product and optional opening batch', {
   role: 'staff',
   status: 201,
-  request: body('ProductInput', product),
+  request: body('ProductInput', product, { form: true }),
   result: 'ProductCreated',
   errors: [409],
-  note: 'Use a unique SKU and real category and supplier IDs if specified. A positive opening stock uses the provided expiry or seven days from today. Zero stock returns null batch and movement.',
+  note: 'Use a unique SKU and real category and supplier IDs if specified. Supports JSON image URLs/data URLs or multipart/form-data file upload. A positive opening stock uses the provided expiry or seven days from today. Zero stock returns null batch and movement.',
 })
 route('Products', 'patch', '/products/{id}', 'updateProduct', 'Edit product fields or available stock', {
   role: 'staff',
-  request: body('ProductPatch', { price: 1050 }),
+  request: body('ProductPatch', { price: 1050 }, { form: true }),
   result: wrap('product', 'StaffProduct'),
   response: { product: { ...productResult, price: 1050 } },
   errors: [409],
-  note: 'Only send changed fields. For quantity changes use stock as the new total and expectedStock as the last known amount.',
+  note: 'Only send changed fields. Supports JSON or multipart/form-data image file upload. For quantity changes use stock as the new total and expectedStock as the last known amount.',
 })
 route('Products', 'post', '/products/bulk', 'bulkProducts', 'Archive or delete selected products', {
   role: 'staff',
@@ -363,13 +363,13 @@ for (const [tag, name, plural, publicName, create, update, recordId] of [
     role: 'staff',
     status: 201,
     result: wrap(key, name),
-    request: body(name + 'Input', create),
+    request: body(name + 'Input', create, { form: key === 'category' }),
     errors: [409],
   })
   route(tag, 'patch', path, 'update' + name, 'Edit a ' + key, {
     role: 'staff',
     result: wrap(key, name),
-    request: body(name + 'Patch', update),
+    request: body(name + 'Patch', update, { form: key === 'category' }),
     response: { [key]: { ...sample(ref(name)), ...update } },
     errors: [409],
   })
@@ -463,8 +463,8 @@ route('Payments', 'post', '/orders/{id}/payment', 'submitReceipt', 'Submit payme
   result: 'OrderResult',
   response: paid(),
   errors: [409],
-  request: body('ReceiptInput', { phone: account.phone, method, receiptImage: tinyPng }),
-  note: 'Replace the sample pixel with the actual receipt as a JPEG, PNG or WebP data URL. Submission awaits staff verification and does not transfer money. A rejected receipt may be replaced.',
+  request: body('ReceiptInput', { phone: account.phone, method, receiptImage: tinyPng }, { form: true }),
+  note: 'Upload a JPEG, PNG or WebP screenshot via multipart/form-data or send a base64 data URL in JSON. Submission awaits staff verification and does not transfer money. A rejected receipt may be replaced.',
 })
 route('Payments', 'get', '/orders/{id}/receipt', 'readReceipt', 'View a private receipt image', {
   role: 'proof',

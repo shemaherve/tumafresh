@@ -5,7 +5,13 @@ import { requireAuth } from '../middleware/auth.js'
 
 const router = express.Router()
 
-const allowedFolders = new Set(['tumafresh/profiles', 'tumafresh/receipts', 'tumafresh/products'])
+const allowedFolders = new Set([
+  'tumafresh/profiles',
+  'tumafresh/receipts',
+  'tumafresh/products',
+  'tumafresh/categories',
+  'tumafresh/uploads',
+])
 
 router.post('/image', requireAuth, upload.single('image'), async (req, res, next) => {
   try {

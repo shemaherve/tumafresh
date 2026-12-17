@@ -32,9 +32,19 @@ function splitName(fullName) {
   return { firstName: parts.join(' '), lastName }
 }
 
+function cleanMultipart(req, preserveEmpty = []) {
+  const body = { ...(req.body || {}) }
+  if (req.is('multipart/form-data') || req.file) {
+    for (const [k, v] of Object.entries(body)) {
+      if (v === '' && !preserveEmpty.includes(k)) delete body[k]
+    }
+  }
+  return body
+}
+
 router.post('/signup', upload.single('photo'), async (req, res, next) => {
   try {
-    const parsed = signUpSchema.safeParse(req.body)
+    const parsed = signUpSchema.safeParse(cleanMultipart(req, ['email']))
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
       return res.status(400).json({
@@ -157,7 +167,7 @@ router.post('/signout', (_req, res) => {
 
 router.patch('/profile', requireAuth, upload.single('photo'), async (req, res, next) => {
   try {
-    const parsed = profileSchema.safeParse(req.body)
+    const parsed = profileSchema.safeParse(cleanMultipart(req, ['email', 'emergencyPhone', 'emergencyName', 'relationship', 'lastName']))
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
       return res.status(400).json({ field: issue.path[0], message: issue.message })

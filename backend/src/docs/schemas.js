@@ -32,7 +32,13 @@ const patch = (schema) => {
 const variant = (schema) => ({ oneOf: input(schema).anyOf })
 const file = { type: 'string', format: 'binary', description: 'JPEG, PNG or WebP up to 8 MiB.' }
 const folder = choice(
-  ['tumafresh/profiles', 'tumafresh/products', 'tumafresh/receipts', 'tumafresh/uploads'],
+  [
+    'tumafresh/profiles',
+    'tumafresh/products',
+    'tumafresh/categories',
+    'tumafresh/receipts',
+    'tumafresh/uploads',
+  ],
   'tumafresh/products',
 )
 const exampleTime = '2026-06-01T08:30:00.000Z'
@@ -305,6 +311,41 @@ for (const name of ['SignUp', 'ProfileUpdate', 'CreateUser', 'UpdateUser']) {
   const properties = { ...base.properties, photo: file }
   delete properties.photoDataUrl
   schemas[name + 'Form'] = { ...base, properties }
+}
+schemas.ProductInputForm = {
+  ...schemas.ProductInput,
+  properties: {
+    ...schemas.ProductInput.properties,
+    images: {
+      type: 'array',
+      items: file,
+      minItems: 1,
+      description: 'Upload one or more product images (JPG, PNG, or WebP).',
+    },
+  },
+}
+schemas.ProductPatchForm = {
+  ...schemas.ProductPatch,
+  properties: {
+    ...schemas.ProductPatch.properties,
+    images: {
+      type: 'array',
+      items: file,
+      description: 'Upload replacement product images (JPG, PNG, or WebP).',
+    },
+  },
+}
+schemas.CategoryInputForm = {
+  ...schemas.CategoryInput,
+  properties: { ...schemas.CategoryInput.properties, image: file },
+}
+schemas.CategoryPatchForm = {
+  ...schemas.CategoryPatch,
+  properties: { ...schemas.CategoryPatch.properties, image: file },
+}
+schemas.ReceiptInputForm = {
+  ...schemas.ReceiptInput,
+  properties: { ...schemas.ReceiptInput.properties, receiptImage: file },
 }
 
 // Build response examples from the component examples without reading any customer records.

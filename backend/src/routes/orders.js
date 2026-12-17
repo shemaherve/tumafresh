@@ -12,6 +12,7 @@ import {
   transaction,
 } from '../lib/store.js'
 import { cookieOptions, optionalAuth, requireAdmin, requireAuth } from '../middleware/auth.js'
+import { upload } from '../middleware/upload.js'
 
 const router = express.Router()
 const withPayment = { payment: true }
@@ -177,27 +178,39 @@ router.post('/orders', optionalAuth, async (req, res) => {
   res.status(201).json(serialize(row))
 })
 
-function readReceipt(source) {
-  if (typeof source !== 'string' || source.length > 4000000)
-    throw conflict('Choose a smaller receipt image.', 400)
-  const match = /^data:image\/(webp|png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(source)
-  if (!match) throw conflict('Upload a JPG, PNG or WebP receipt.', 400)
-  const image = Buffer.from(match[2], 'base64')
+function validateReceiptBytes(image, subtype) {
   const signatures = {
     png: '89504e470d0a1a0a',
     jpeg: 'ffd8ff',
     webp: '52494646',
   }
   if (
-    !image.subarray(0, 8).toString('hex').startsWith(signatures[match[1]]) ||
-    (match[1] === 'webp' && image.toString('ascii', 8, 12) !== 'WEBP')
+    !image.subarray(0, 8).toString('hex').startsWith(signatures[subtype]) ||
+    (subtype === 'webp' && image.toString('ascii', 8, 12) !== 'WEBP')
   )
     throw conflict('Invalid receipt image.', 400)
-  return { image, mimeType: 'image/' + match[1] }
+  return { image, mimeType: 'image/' + subtype }
 }
-router.post('/orders/:id/payment', optionalAuth, async (req, res) => {
-  const payment = paymentInput.parse(req.body)
-  const proof = readReceipt(payment.receiptImage)
+
+function readReceipt(source) {
+  if (typeof source !== 'string' || source.length > 4000000)
+    throw conflict('Choose a smaller receipt image.', 400)
+  const match = /^data:image\/(webp|png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(source)
+  if (!match) throw conflict('Upload a JPG, PNG or WebP receipt.', 400)
+  return validateReceiptBytes(Buffer.from(match[2], 'base64'), match[1])
+}
+
+router.post('/orders/:id/payment', optionalAuth, upload.single('receiptImage'), async (req, res) => {
+  let payment
+  let proof
+  if (req.file) {
+    payment = paymentInput.omit({ receiptImage: true }).parse(req.body)
+    const subtype = req.file.mimetype.split('/')[1]
+    proof = validateReceiptBytes(req.file.buffer, subtype)
+  } else {
+    payment = paymentInput.parse(req.body)
+    proof = readReceipt(payment.receiptImage)
+  }
   const row = await transaction(async (db) => {
     const order = await findOrder(db, req.params.id)
     if (!ownsOrder(req, order)) throw conflict('Use the account or browser that placed the order.', 403)

@@ -47,9 +47,19 @@ router.get('/:id', async (req, res) => {
   res.json({ user: sanitizeUser(user) })
 })
 
+function cleanMultipart(req, preserveEmpty = []) {
+  const body = { ...(req.body || {}) }
+  if (req.is('multipart/form-data') || req.file) {
+    for (const [k, v] of Object.entries(body)) {
+      if (v === '' && !preserveEmpty.includes(k)) delete body[k]
+    }
+  }
+  return body
+}
+
 router.post('/', upload.single('photo'), async (req, res, next) => {
   try {
-    const parsed = createUserSchema.safeParse(req.body)
+    const parsed = createUserSchema.safeParse(cleanMultipart(req, ['email']))
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
       return res.status(400).json({ field: issue.path[0], message: issue.message })
@@ -117,7 +127,7 @@ router.patch('/:id', upload.single('photo'), async (req, res, next) => {
     const existing = await prisma.user.findUnique({ where: { id } })
     if (!existing) return res.status(404).json({ message: 'User not found.' })
 
-    const parsed = updateUserSchema.safeParse(req.body)
+    const parsed = updateUserSchema.safeParse(cleanMultipart(req, ['email']))
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
       return res.status(400).json({ field: issue.path[0], message: issue.message })
