@@ -249,12 +249,14 @@ async function exercise(tx) {
   assert.equal(staffListed.length, 1)
   assert.equal(staffListed[0].id, productId)
   assert.equal((await adminCall('getStaffProduct', { id: productId })).product.stock, 5)
-  await adminCall('deleteProduct', { id: productId, status: 409 })
+  await mine('deleteProduct', { id: productId, status: 403 })
+  await adminCall('bulkProducts', { body: { ids: [productId], action: 'delete' }, status: 409 })
   const empty = (await adminCall('createProduct', { body: { ...product, sku: prefix + 'b' } })).product
     .id
   await adminCall('bulkProducts', { body: { ids: [empty], action: 'archive' } })
   await call('getProduct', { id: empty, status: 404 })
-  await adminCall('deleteProduct', { id: empty })
+  assert.equal((await adminCall('deleteProduct', { id: empty })).id, empty)
+  await adminCall('deleteProduct', { id: empty, status: 404 })
   console.log('Settings, product, category, supplier and inventory operations passed.')
   const checkout = {
     ...address,
@@ -293,12 +295,35 @@ async function exercise(tx) {
     'Delivered',
   )
   assert.equal(await stock(), 3)
-  const pickup = { ...checkout, delivery: 'Pickup', total: 2000 }
+  const stocked = (
+    await adminCall('createProduct', {
+      body: { ...product, sku: prefix + 'c', stock: 4 },
+    })
+  ).product.id
+  const pickup = {
+    ...checkout,
+    cart: [...checkout.cart, { id: stocked, qty: 1 }],
+    delivery: 'Pickup',
+    total: 3000,
+  }
   const registered = await call('placeOrder', { body: pickup, token: customer.token })
   const ref = registered.order.id
   await call('listMyOrders', { token: customer.token })
   await call('submitReceipt', { id: ref, token: customer.token, body: proof })
   await change(ref, { action: 'approve' })
+  const history = await adminCall('getStock', { query: '?product=' + stocked })
+  assert.equal(history.batches[0].qty, 3)
+  assert.equal(history.movements.length, 2)
+  const deleted = await adminCall('deleteProduct', { id: stocked })
+  assert.equal(deleted.ok, true)
+  assert.equal(deleted.id, stocked)
+  await adminCall('getStaffProduct', { id: stocked, status: 404 })
+  await call('getProduct', { id: stocked, status: 404 })
+  const inventory = await adminCall('getStock', { query: '?product=' + stocked })
+  assert.deepEqual(inventory.batches, [])
+  assert.deepEqual(inventory.movements, [])
+  const savedOrder = (await adminCall('trackOrder', { id: ref })).order
+  assert.equal(savedOrder.items.find((item) => item.id === stocked).qty, 1)
   await change(ref, { action: 'progress', status: 'Cancelled' })
   await change(ref, { action: 'payment', status: 'Refunded' })
   assert.equal(await stock(), 3)

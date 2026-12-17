@@ -6,7 +6,12 @@ import { Button, Modal, Field, Select, Confirm, Icon } from '@/components/common
 import { FilterTable, Tool, ProductName, statusColumn } from '@/components/admin/Shared'
 import ImageUpload from '@/components/common/ImageUpload'
 import { useCatalog, useShop } from '@/stores/shop'
-import { createProductApi, changeProductsApi, updateProductApi } from '@/services/catalogService'
+import {
+  createProductApi,
+  changeProductsApi,
+  deleteProductApi,
+  updateProductApi,
+} from '@/services/catalogService'
 import { money, day } from '@/utils/format'
 const numbers = [
   ['price', 'Selling price (RWF)'],
@@ -154,19 +159,22 @@ export default function Products() {
     [archive, confirm] = useState([]),
     [remove, confirmDelete] = useState([])
   const view = items.find((p) => p.id === params.get('view'))
+  const singleDelete = remove.length === 1
+  const deleteName = singleDelete && (items.find((p) => p.id === remove[0])?.name || remove[0])
   const rows = items.map((p) => ({ ...p, status: p.active ? 'Active' : 'Archived' }))
   async function deleteProducts() {
     try {
-      await changeProductsApi(remove, 'delete')
+      if (singleDelete) await deleteProductApi(remove[0])
+      else await changeProductsApi(remove, 'delete')
       const nextCart = { ...state.cart }
       for (const key of remove) delete nextCart[key]
       state.patch({ cart: nextCart })
       await state.hydrateCatalog()
       confirmDelete([])
       select([])
-      toast.success('Product(s) deleted')
+      toast.success(singleDelete ? 'Product deleted' : 'Products deleted')
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Unable to delete product(s).')
+      toast.error(error.response?.data?.message || 'Unable to delete the selection.')
     }
   }
   const columns = [
@@ -271,11 +279,19 @@ export default function Products() {
         availability.
       </Confirm>
       <Confirm
-        title={remove.length ? 'Delete ' + remove.length + ' product(s)?' : ''}
+        title={
+          singleDelete
+            ? 'Delete ' + deleteName + '?'
+            : remove.length
+              ? 'Delete ' + remove.length + ' products?'
+              : ''
+        }
         onClose={() => confirmDelete([])}
         onConfirm={deleteProducts}
       >
-        Only products without stock history can be deleted. Archive products with inventory records.
+        {singleDelete
+          ? 'This permanently deletes the product, its remaining stock and all stock movements. Archive it to keep its inventory history.'
+          : 'Bulk deletion only works for products without stock history. Delete products individually to remove their stock records, or archive them to keep the history.'}
       </Confirm>
     </div>
   )

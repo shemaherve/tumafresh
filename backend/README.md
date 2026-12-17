@@ -42,6 +42,12 @@ Only administrators can edit users. Leave the password empty to keep it unchange
 | Clerk | Manage catalog and inventory, verify payments, assign deliveries and access staff orders. |
 | Administrator | All staff operations, user management and checkout settings. |
 
+### Delete a product by ID
+
+Sign in as an administrator or clerk. Copy the product ID from `GET /api/admin/products`, then execute `DELETE /api/products/{id}` with that ID. No request body or stock adjustment is required. Success returns HTTP 200 and `{"ok":true,"id":"P-EXAMPLE"}`. An unknown ID returns HTTP 404.
+
+This permanently removes the product, its batches and its stock movements. Existing orders retain their item details. Archive a product to keep inventory history. Bulk deletion still rejects products with stock movements.
+
 ### Demonstrate a complete order
 
 - **Catalog and inventory** — Use `GET /api/products?inStock=true` to find a product ID and price. Staff can create an item with `POST /api/products` and receive a batch with `POST /api/stock`. Stock adjustments use signed quantities. Products with stock history can be archived.

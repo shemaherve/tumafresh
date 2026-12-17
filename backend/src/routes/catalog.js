@@ -587,8 +587,11 @@ router.post('/products/bulk', requireAuth, requireAdmin, async (req, res) => {
 })
 
 router.delete('/products/:id', requireAuth, requireAdmin, async (req, res) => {
-  await changeProducts([req.params.id], false)
-  res.json({ ok: true, id: req.params.id })
+  const { id } = req.params
+  // The unique ID limits this to one row. Its batches and movements cascade in the same statement.
+  const { count } = await prisma.product.deleteMany({ where: { id } })
+  if (!count) throw conflict('Product not found.', 404)
+  res.json({ ok: true, id })
 })
 
 // Categories CRUD

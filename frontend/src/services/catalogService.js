@@ -15,6 +15,11 @@ export async function updateProductApi(id, payload) {
   return data
 }
 
+export async function deleteProductApi(id) {
+  const { data } = await api.delete('/products/' + encodeURIComponent(id))
+  return data
+}
+
 export async function changeProductsApi(ids, action) {
   const { data } = await api.post('/products/bulk', { ids, action })
   return data

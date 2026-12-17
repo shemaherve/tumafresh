@@ -372,22 +372,15 @@ route('Products', 'post', '/products/bulk', 'bulkProducts', 'Archive or delete s
   role: 'staff',
   request: body('BulkProducts', { ids: ['P-EXAMPLE'], action: 'archive' }),
   errors: [404, 409],
-  note: 'All selected records change in one transaction. Archive products with a stock history.',
+  note: 'Bulk deletion requires every selected product to have no stock history. Use DELETE /api/products/{id} to permanently delete one product with its history. Archive to keep inventory records.',
 })
-route(
-  'Products',
-  'delete',
-  '/products/{id}',
-  'deleteProduct',
-  'Delete a product without stock history',
-  {
-    success: 'Product deleted.',
-    role: 'staff',
-    result: 'Deleted',
-    errors: [409],
-    note: 'A product with stock movements must be archived instead.',
-  },
-)
+route('Products', 'delete', '/products/{id}', 'deleteProduct', 'Delete a product by ID', {
+  success: 'Product deleted.',
+  role: 'staff',
+  result: 'Deleted',
+  id: 'Product ID from GET /api/admin/products, including archived products.',
+  note: 'Enter the product ID only. This permanently deletes the product, all its batches and its stock movements, even if stock remains. Existing orders keep their item details. Archive the product instead to preserve inventory history.',
+})
 for (const [tag, name, plural, publicName, create, update, recordId] of [
   [
     'Categories',

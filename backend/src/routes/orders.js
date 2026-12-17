@@ -272,7 +272,16 @@ async function adminChange(db, order, data) {
   }
   if (data.action !== 'progress') throw conflict('Unknown action.', 400)
   if (data.status === 'Cancelled') {
+    // Orders keep snapshots even when a product and its stock batches have been deleted.
+    const products = order.allocations.length
+      ? await db.product.findMany({
+          where: { id: { in: order.allocations.map((part) => part.productId) } },
+          select: { id: true },
+        })
+      : []
+    const existing = new Set(products.map((product) => product.id))
     for (const part of order.allocations) {
+      if (!existing.has(part.productId)) continue
       await moveBatch(db, part.productId, part.batch, part.qty, 'Cancelled ' + order.id)
     }
     return {
