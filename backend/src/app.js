@@ -8,8 +8,6 @@ import usersRoutes from './routes/users.js'
 import orderRoutes from './routes/orders.js'
 import catalogRoutes from './routes/catalog.js'
 
-import { documentation } from './docs/router.js'
-
 export const app = express()
 app.disable('x-powered-by')
 
@@ -48,7 +46,6 @@ app.use(
 app.use(express.json({ limit: '25mb' }))
 app.use(cookieParser())
 
-app.use(documentation)
 app.get('/api/health', async (_req, res, next) => {
   try {
     await prisma.$queryRaw`SELECT 1`
@@ -66,6 +63,11 @@ export const mounts = [
   ['/api', orderRoutes],
 ]
 for (const [prefix, router] of mounts) app.use(prefix, router)
+// Keep Swagger assets and spec generation off the storefront's cold-start path.
+app.use(async (req, res, next) => {
+  const { documentation } = await import('./docs/router.js')
+  return documentation(req, res, next)
+})
 app.use('/api', (_req, res) => res.status(404).json({ message: 'API endpoint not found.' }))
 
 app.use((err, _req, res, _next) => {

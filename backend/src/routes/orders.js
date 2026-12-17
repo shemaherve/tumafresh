@@ -51,6 +51,7 @@ async function findOrder(db, id) {
 async function orderList(where) {
   const rows = await prisma.order.findMany({
     where,
+    omit: { guestKey: true, allocations: true },
     orderBy: { createdAt: 'desc' },
     include: withPayment,
   })
@@ -60,6 +61,25 @@ async function orderList(where) {
     transactions: pairs.map((p) => p.transaction),
   }
 }
+
+router.get('/admin/notifications', requireAuth, requireAdmin, async (_req, res) => {
+  const rows = await prisma.order.findMany({
+    where: {
+      OR: [
+        { status: 'Not delivered' },
+        { status: 'Pending', payment: { is: { status: 'Pending', submittedAt: { not: null } } } },
+      ],
+    },
+    select: { id: true, name: true, status: true },
+    orderBy: { createdAt: 'desc' },
+  })
+  res.json({
+    notifications: rows.map(({ id, name, status }) => ({
+      id,
+      message: (status === 'Not delivered' ? 'Delivery issue reported by ' : 'Payment submitted by ') + name,
+    })),
+  })
+})
 
 router.get('/admin/orders', requireAuth, requireAdmin, async (_req, res) => {
   const [records, customers] = await Promise.all([

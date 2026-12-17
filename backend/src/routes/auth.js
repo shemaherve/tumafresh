@@ -18,7 +18,8 @@ import {
   TOKEN_COOKIE,
   clearCookieOptions,
   cookieOptions,
-  optionalAuth,
+  optionalAccount,
+  requireAccount,
   requireAuth,
   sanitizeUser,
   signToken,
@@ -156,7 +157,7 @@ router.post('/signin', async (req, res, next) => {
   }
 })
 
-router.get('/me', optionalAuth, (req, res) => {
+router.get('/me', optionalAccount, (req, res) => {
   return res.json({ user: sanitizeUser(req.user) })
 })
 
@@ -165,7 +166,7 @@ router.post('/signout', (_req, res) => {
   return res.json({ ok: true })
 })
 
-router.patch('/profile', requireAuth, upload.single('photo'), async (req, res, next) => {
+router.patch('/profile', requireAccount, upload.single('photo'), async (req, res, next) => {
   try {
     const parsed = profileSchema.safeParse(cleanMultipart(req, ['email', 'emergencyPhone', 'emergencyName', 'relationship', 'lastName']))
     if (!parsed.success) {
@@ -257,7 +258,7 @@ router.patch('/profile', requireAuth, upload.single('photo'), async (req, res, n
   }
 })
 
-router.patch('/password', requireAuth, async (req, res, next) => {
+router.patch('/password', requireAccount, async (req, res, next) => {
   try {
     const parsed = passwordChangeSchema.safeParse(req.body)
     if (!parsed.success) {
@@ -291,8 +292,8 @@ async function sendAddresses(req, res) {
   })
   res.json({ addresses })
 }
-router.get('/addresses', requireAuth, (req, res) => res.json({ addresses: req.user.addresses }))
-router.get('/addresses/:id', requireAuth, (req, res) => {
+router.get('/addresses', requireAccount, (req, res) => res.json({ addresses: req.user.addresses }))
+router.get('/addresses/:id', requireAccount, (req, res) => {
   const address = req.user.addresses.find((a) => a.id === req.params.id)
   if (!address) return res.status(404).json({ message: 'Address not found.' })
   res.json({ address })
@@ -301,7 +302,7 @@ router.post('/addresses', requireAuth, async (req, res) => {
   await prisma.address.create({ data: { ...addressSchema.parse(req.body), userId: req.user.id } })
   await sendAddresses(req, res)
 })
-router.put('/addresses/:id', requireAuth, async (req, res) => {
+router.put('/addresses/:id', requireAccount, async (req, res) => {
   if (!req.user.addresses.some((a) => a.id === req.params.id))
     return res.status(404).json({ message: 'Address not found.' })
   await prisma.address.update({
@@ -310,7 +311,7 @@ router.put('/addresses/:id', requireAuth, async (req, res) => {
   })
   await sendAddresses(req, res)
 })
-router.delete('/addresses/:id', requireAuth, async (req, res) => {
+router.delete('/addresses/:id', requireAccount, async (req, res) => {
   if (!req.user.addresses.some((a) => a.id === req.params.id))
     return res.status(404).json({ message: 'Address not found.' })
   await prisma.address.delete({ where: { id: req.params.id, userId: req.user.id } })

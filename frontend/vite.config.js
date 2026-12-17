@@ -38,7 +38,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('/node_modules/@fortawesome/')) return 'icons'
+          if (id.includes('/node_modules/@fortawesome/fontawesome-svg-core/')) return 'icons'
           if (id.includes('/node_modules/react-dom/')) return 'react-dom'
         },
       },

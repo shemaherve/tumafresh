@@ -14,8 +14,10 @@ const sortOptions = [
 ].map(([id, name]) => ({ id, name }))
 export default function Shop({ offers = false }) {
   const [params, setParams] = useSearchParams()
-  const { categories, suppliers, sales } = useShop(),
-    products = useCatalog()
+  const categories = useShop((s) => s.categories)
+  const suppliers = useShop((s) => s.suppliers)
+  const sales = useShop((s) => s.sales)
+  const products = useCatalog()
   const {
     category = '',
     supplier = '',
@@ -39,7 +41,7 @@ export default function Shop({ offers = false }) {
       (!offers || p.previous > p.price) &&
       (!category || p.category === category) &&
       (!supplier || p.supplier === supplier) &&
-      matches(q, p.name, p.categoryName, p.origin) &&
+      (!q || matches(q, p.name, p.categoryName, p.origin)) &&
       p.price >= Number(min) &&
       (!max || p.price <= Number(max)) &&
       (!stock || p.stock) &&

@@ -9,6 +9,16 @@
       content="Shop fresh produce, dairy, meat and pantry staples for delivery in Kigali, Rwanda."
     />
     <link rel="icon" href="/mark.svg" />
+    <script>
+      if (location.pathname === '/') {
+        const hero = document.createElement('link')
+        hero.rel = 'preload'
+        hero.as = 'image'
+        hero.fetchPriority = 'high'
+        hero.imageSrcset = '/images/basket-480.webp 1x, /images/basket-860.webp 2x'
+        document.head.append(hero)
+      }
+    </script>
     <title>TumaFresh · Fresh groceries in Rwanda</title>
   </head>
   <body>

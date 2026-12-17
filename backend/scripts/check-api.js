@@ -31,7 +31,8 @@ Object.assign(process.env, {
 })
 const { app } = await import('../src/app.js')
 const { prisma } = await import('../src/lib/prisma.js')
-const { cloudinary } = await import('../src/lib/cloudinary.js')
+const { getCloudinary } = await import('../src/lib/cloudinary.js')
+const cloudinary = await getCloudinary()
 const { kigaliDay } = await import('../src/lib/store.js')
 
 // Exercise multipart parsing and the SDK boundary without publishing any images.
@@ -237,12 +238,25 @@ async function exercise(tx) {
   const stock = async () =>
     (await adminCall('getStock', { query: '?product=' + productId })).batches[0].qty
   assert.equal(await stock(), 5)
-  await call('getCatalog')
+  const catalog = await call('getCatalog')
+  const staffCatalog = await adminCall('getStaffCatalog')
+  assert.equal(catalog.settings.fee, settings.fee)
+  assert.equal(catalog.categories.find((c) => c.id === category).title, 'Updated group')
+  assert.ok(!('phone' in catalog.suppliers.find((s) => s.id === supplier)))
+  assert.equal(staffCatalog.suppliers.find((s) => s.id === supplier).phone, info.phone)
+  assert.equal(staffCatalog.products.find((p) => p.id === productId).cost, product.cost)
+  assert.equal(staffCatalog.batches.find((b) => b.id === batch).qty, 5)
+  assert.equal(staffCatalog.movements.filter((m) => m.batch === batch).length, 2)
+  const compact = await adminCall('getStaffCatalog', { query: '?movements=false' })
+  assert.deepEqual(compact.movements, [])
+  assert.deepEqual(compact.batches, staffCatalog.batches)
+  await adminCall('getStaffCatalog', { query: '?movements=wrong', status: 400 })
   const filtered = await call('listProducts', {
     query: '?q=' + prefix + '&inStock=true&category=' + category + '&supplier=' + supplier,
   })
   assert.equal(filtered.products.length, 1)
   const listed = (await call('getProduct', { id: productId })).product
+  assert.deepEqual(catalog.products.find((p) => p.id === productId), listed)
   assert.equal(listed.stock, 5)
   assert.ok(!('cost' in listed))
   const staffListed = (await adminCall('listAllProducts', { query: '?q=' + prefix })).products
@@ -278,6 +292,10 @@ async function exercise(tx) {
   const proof = requestExample('submitReceipt')
   await call('submitReceipt', { id, body: proof, status: 403 })
   await call('submitReceipt', { id, cookie, body: proof })
+  const hasAlert = async () =>
+    (await adminCall('listStaffNotifications')).notifications.some((row) => row.id === id)
+  assert.equal(await hasAlert(), true)
+  await mine('listStaffNotifications', { status: 403 })
   await call('readReceipt', { id, status: 403 })
   assert.deepEqual((await adminCall('readReceipt', { id })).bytes, photo)
   await adminCall('listStaffOrders')
@@ -285,16 +303,21 @@ async function exercise(tx) {
   await change(id, { action: 'payment', status: 'Failed' })
   await call('submitReceipt', { id, cookie, body: proof })
   await change(id, { action: 'approve' })
+  assert.equal(await hasAlert(), false)
   await change(id, { action: 'approve' }, 409)
   const dispatch = { action: 'dispatch', motoNumber: 'RA 123 B', riderPhone: info.phone }
   await change(id, dispatch)
   await call('confirmDelivery', { id, cookie, body: { delivered: false } })
+  assert.equal(await hasAlert(), true)
   await change(id, dispatch)
   assert.equal(
     (await call('confirmDelivery', { id, cookie, body: { delivered: true } })).order.status,
     'Delivered',
   )
   assert.equal(await stock(), 3)
+  const refreshed = await call('getCatalog')
+  assert.equal(refreshed.products.find((p) => p.id === productId).stock, 3)
+  assert.equal(refreshed.sales[productId], 2)
   const stocked = (
     await adminCall('createProduct', {
       body: { ...product, sku: prefix + 'c', stock: 4 },

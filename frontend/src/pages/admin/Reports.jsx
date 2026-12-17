@@ -5,6 +5,7 @@ import { Button, Field, Icon, Select } from '@/components/common/Shared'
 import { Dates, Stat, Table, statusColumn } from '@/components/admin/Shared'
 import { expiryStatus, stockStatus } from '@/services/productService'
 import { methods, transactionsFor } from '@/services/orderService'
+import { salesTotals } from '@/services/reportService'
 import { useCatalog, useShop } from '@/stores/shop'
 import { exportReportExcel, exportReportPdf } from '@/utils/exportReports'
 import { dateText, downloadCsv, formatAddress, money } from '@/utils/format'
@@ -91,14 +92,7 @@ export default function Reports() {
     note = 'Successful payments only. Product sales are shown before discounts and delivery fees.'
 
     if (activeType === 'category') {
-      tableRows = state.categories.map((c) => {
-        const items = paid.flatMap((t) => t.items).filter((p) => p.category === c.id)
-        return {
-          ...c,
-          qty: items.reduce((n, p) => n + p.qty, 0),
-          amount: items.reduce((n, p) => n + p.qty * p.price, 0),
-        }
-      })
+      tableRows = salesTotals(paid, state.categories).sales
       tableColumns = [
         ['Category', 'name'],
         ['Units sold', 'qty'],
@@ -137,12 +131,13 @@ export default function Reports() {
       exportRows = tableRows.map((t) => [t.id, t.order, t.name, t.method, t.date, t.total])
     }
   } else if (report === 'inventory') {
+    const names = new Map(products.map((p) => [p.id, p.name]))
     const catalogRows = products.map((p) => ({ ...p, status: stockStatus(p) }))
     const lotRows = state.batches
       .filter((b) => b.qty > 0)
       .map((b) => ({
         ...b,
-        productName: products.find((p) => p.id === b.product)?.name || b.product,
+        productName: names.get(b.product) || b.product,
         status: expiryStatus(b),
       }))
     stats = [
@@ -200,11 +195,12 @@ export default function Reports() {
       exportRows = tableRows.map((b) => [b.id, b.productName, b.qty, b.received, b.expires, b.status])
     }
   } else if (report === 'orders') {
+    const payments = new Map(state.transactions.map((t) => [t.order, t.status]))
     const orders = state.orders
       .filter(inRange)
       .map((o) => ({
         ...o,
-        payment: state.transactions.find((t) => t.order === o.id)?.status || 'Pending',
+        payment: payments.get(o.id) || 'Pending',
       }))
     stats = [
       ['Total orders', orders.length],
@@ -263,10 +259,12 @@ export default function Reports() {
       ])
     }
   } else if (report === 'supply') {
+    const counts = new Map()
+    for (const p of products) counts.set(p.supplier, (counts.get(p.supplier) || 0) + 1)
     tableRows = state.suppliers.map((s) => ({
       ...s,
       place: formatAddress(s) || s.location || '—',
-      productCount: products.filter((p) => p.supplier === s.id).length,
+      productCount: counts.get(s.id) || 0,
     }))
     stats = [
       ['Total suppliers', tableRows.length],
@@ -332,7 +330,7 @@ export default function Reports() {
     setExporting(format)
     try {
       if (format === 'pdf') {
-        exportReportPdf({
+        await exportReportPdf({
           filename,
           title: def.label,
           subtitle,

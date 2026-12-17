@@ -90,9 +90,24 @@ function Hero() {
         </div>
         <div className="hero-art">
           <div className="orbit" />
-          <img className="main-photo" src={image(picture)} alt={alt} fetchPriority="high" />
+          <img
+            className="main-photo"
+            src={image(picture === 'basket' ? 'basket-480' : picture)}
+            srcSet={
+              picture === 'basket' ? '/images/basket-480.webp 1x, /images/basket-860.webp 2x' : undefined
+            }
+            alt={alt}
+            fetchPriority="high"
+          />
           {['basil', 'tomato', 'lime', 'chilli', 'leaf'].map((name) => (
-            <img key={name} className={'float ' + name} src={image(name)} alt="" />
+            <img
+              key={name}
+              className={'float ' + name}
+              src={image(name)}
+              alt=""
+              fetchPriority="low"
+              decoding="async"
+            />
           ))}
         </div>
         <div className="dots">
@@ -126,7 +141,8 @@ function Features({ title, items }) {
   )
 }
 function Newsletter() {
-  const { subscribers, patch } = useShop()
+  const subscribers = useShop((s) => s.subscribers)
+  const patch = useShop((s) => s.patch)
   return (
     <section className="newsletter">
       <div className="wrap between flex-wrap">
@@ -161,8 +177,8 @@ function Newsletter() {
 export default function Home() {
   const allProducts = useCatalog().filter((p) => p.active)
   const products = allProducts.filter((p) => p.stock)
-  const { sales } = useShop()
-  const featured = [...allProducts.slice(5), ...allProducts.slice(0, 5)].slice(0, 10)
+  const sales = useShop((s) => s.sales)
+  const featured = [...allProducts.slice(5, 15), ...allProducts.slice(0, 5)].slice(0, 10)
   return (
     <>
       <Hero />
@@ -189,7 +205,7 @@ export default function Home() {
             </Link>
           </Button>
         </div>
-        <img src={image('fruit')} alt="" />
+        <img src={image('fruit')} alt="" loading="lazy" decoding="async" />
       </section>
       <Shelf
         title="Best sellers"

@@ -12,6 +12,7 @@ import {
 import { Link } from 'react-router-dom'
 import { useShop, useCatalog } from '@/stores/shop'
 import { transactionsFor, stages } from '@/services/orderService'
+import { salesTotals } from '@/services/reportService'
 import { expiryStatus } from '@/services/productService'
 import { day, money } from '@/utils/format'
 import { Table, Stat, ProductName, statusColumn } from '@/components/admin/Shared'
@@ -92,15 +93,10 @@ export default function Dashboard() {
       Orders: orders.filter((o) => o.date === date).length,
     }
   })
-  const paidItems = paid.flatMap((t) => t.items)
-  const sales = categories
-    .map((c) => ({
-      ...c,
-      amount: paidItems.filter((p) => p.category === c.id).reduce((n, p) => n + p.price * p.qty, 0),
-    }))
-    .sort((a, b) => b.amount - a.amount)
+  const { sales, units } = salesTotals(paid, categories)
+  sales.sort((a, b) => b.amount - a.amount)
   const best = products
-    .map((p) => ({ ...p, qty: paidItems.filter((i) => i.id === p.id).reduce((n, i) => n + i.qty, 0) }))
+    .map((p) => ({ ...p, qty: units.get(p.id) || 0 }))
     .filter((p) => p.qty > 0)
     .sort((a, b) => b.qty - a.qty)
     .slice(0, 5)

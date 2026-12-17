@@ -1,7 +1,9 @@
 import { api } from './api.js'
 
-export async function fetchCatalogApi(admin = false) {
-  const { data } = await api.get(admin ? '/admin/catalog' : '/catalog')
+export async function fetchCatalogApi(admin = false, includeMovements = false) {
+  const { data } = await api.get(admin ? '/admin/catalog' : '/catalog', {
+    params: admin && !includeMovements ? { movements: false } : undefined,
+  })
   return data
 }
 

@@ -1,6 +1,6 @@
 import { ref, list, object, input, sample, schemas } from './schemas.js'
 import { editors } from './editor.js'
-import { productFilters, adminProductFilters, stockFilters } from '../validation/catalog.js'
+import { productFilters, adminProductFilters, stockFilters, catalogFilters } from '../validation/catalog.js'
 
 const groups = {
   System: 'Check database connectivity.',
@@ -292,6 +292,10 @@ route('Catalog', 'get', '/admin/catalog', 'getStaffCatalog', 'Load the staff cat
   success: 'Staff catalog and inventory loaded.',
   role: 'staff',
   result: 'StaffCatalog',
+  errors: [400],
+  params: query(catalogFilters, {
+    movements: 'Defaults to true. Set to false to skip movement history and return an empty movements array.',
+  }),
   note: 'Includes archived items, costs, supplier contacts, batches and stock movements. Exclude expired batches when calculating available stock.',
 })
 route(
@@ -532,6 +536,12 @@ route('Orders', 'get', '/orders/{id}', 'trackOrder', 'Track an order by referenc
       examples: examples({ Owner: sample(ref('OrderResult')), Public: sample(ref('Tracking')) }),
     },
   },
+})
+route('Orders', 'get', '/admin/notifications', 'listStaffNotifications', 'List orders needing attention', {
+  success: 'Notifications loaded.',
+  role: 'staff',
+  result: collection('notifications', 'StaffNotification'),
+  note: 'Returns the order reference and a short notification for payments awaiting review and missed deliveries.',
 })
 route(
   'Orders',

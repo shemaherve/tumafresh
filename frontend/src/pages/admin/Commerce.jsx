@@ -8,18 +8,18 @@ import { useShop } from '@/stores/shop'
 import { stages, methods, transactionsFor, paymentStates } from '@/services/orderService'
 import { dateText, downloadCsv, money, matches } from '@/utils/format'
 import { Receipt } from '@/pages/customer/Tracking'
-export { default as Reports } from './Reports'
 export function Orders() {
   const state = useShop(),
     [params, set] = useSearchParams(),
     [cancel, confirm] = useState(false)
+  const payments = new Map(state.transactions.map((t) => [t.order, t]))
   const rows = state.orders.map((o) => ({
     ...o,
-    payment: state.transactions.find((t) => t.order === o.id)?.status,
+    payment: payments.get(o.id)?.status,
   }))
   const order = rows.find((o) => o.id === params.get('view'))
   const closed = ['Cancelled', 'Delivered'].includes(order?.status)
-  const transaction = state.transactions.find((t) => t.order === order?.id)
+  const transaction = payments.get(order?.id)
   const next =
     order?.status === 'Order confirmed'
       ? 'Packing'
@@ -122,15 +122,11 @@ export function Orders() {
               <Button variant="outline" onClick={() => window.print()}>
                 Print receipt
               </Button>
-              <Button asChild variant="secondary">
-                <Link
-                  to={
-                    '/admin/transactions?view=' + state.transactions.find((t) => t.order === order.id).id
-                  }
-                >
-                  Payment details
-                </Link>
-              </Button>
+              {transaction && (
+                <Button asChild variant="secondary">
+                  <Link to={'/admin/transactions?view=' + transaction.id}>Payment details</Link>
+                </Button>
+              )}
             </div>
           </div>
         )}

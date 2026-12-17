@@ -8,9 +8,18 @@ import {
   faBasketShopping,
 } from '@fortawesome/free-solid-svg-icons'
 import { Button } from '@/components/ui/button'
-import { Modal } from '@/components/ui/dialog'
+import { lazy, Suspense } from 'react'
 import { Input } from '@/components/ui/input'
 export { Icon, Button, Input, Modal }
+const Dialog = lazy(() => import('@/components/ui/dialog').then((m) => ({ default: m.Modal })))
+function Modal(props) {
+  if (!props.open) return null
+  return (
+    <Suspense fallback={null}>
+      <Dialog {...props} />
+    </Suspense>
+  )
+}
 export function Logo() {
   return (
     <Link to="/" className="logo">

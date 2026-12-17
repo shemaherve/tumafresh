@@ -42,6 +42,10 @@ const defaults = {
 
 export async function storeSettings(db = prisma) {
   const row = await db.storeSettings.findUnique({ where: { id: 'store' } })
+  return serializeSettings(row)
+}
+
+export function serializeSettings(row) {
   return {
     ...(row ?? defaults),
     configured:

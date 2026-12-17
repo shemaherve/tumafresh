@@ -1,14 +1,14 @@
-import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
-import writeXlsxFile from 'write-excel-file/browser'
-
 function safeExcelText(value) {
   if (typeof value === 'number') return value
   const text = String(value ?? '')
   return /^[=+@\-\t\r]/.test(text) ? "'" + text : text
 }
 
-export function exportReportPdf({ filename, title, subtitle, stats = [], columns, rows }) {
+export async function exportReportPdf({ filename, title, subtitle, stats = [], columns, rows }) {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ])
   const landscape = columns.length > 5
   const doc = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' })
 
@@ -51,6 +51,7 @@ export function exportReportPdf({ filename, title, subtitle, stats = [], columns
 }
 
 export async function exportReportExcel({ filename, title, subtitle, columns, rows }) {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser')
   const headerRow = columns.map((col) => ({
     value: col,
     fontWeight: 'bold',

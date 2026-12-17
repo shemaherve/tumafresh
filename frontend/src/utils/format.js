@@ -1,6 +1,7 @@
-export const money = (n) => Number(n).toLocaleString('en-US') + ' RWF'
-export const dateText = (value) =>
-  new Date(value).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' })
+const currency = new Intl.NumberFormat('en-US')
+const dates = new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: 'short', day: 'numeric' })
+export const money = (n) => currency.format(Number(n)) + ' RWF'
+export const dateText = (value) => dates.format(new Date(value))
 export function day(offset = 0) {
   return new Date(Date.now() + offset * 86400000 + 7200000).toISOString().slice(0, 10)
 }

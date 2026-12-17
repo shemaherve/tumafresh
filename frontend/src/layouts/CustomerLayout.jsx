@@ -16,8 +16,12 @@ import { Icon, Logo, Modal, Field, Button, Select } from '@/components/common/Sh
 import { useShop, useCustomer, useAdminUser, useWishlist } from '@/stores/shop'
 import { money } from '@/utils/format'
 function Header() {
-  const { categories, cart, location, patch, settings } = useShop(),
-    wishes = useWishlist(),
+  const categories = useShop((s) => s.categories)
+  const cart = useShop((s) => s.cart)
+  const location = useShop((s) => s.location)
+  const patch = useShop((s) => s.patch)
+  const settings = useShop((s) => s.settings)
+  const wishes = useWishlist(),
     customer = useCustomer(),
     admin = useAdminUser()
   const [dialog, setDialog] = useState('')

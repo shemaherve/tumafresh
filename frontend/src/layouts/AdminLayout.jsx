@@ -47,7 +47,7 @@ const commerce = (name) =>
   lazy(() => import('@/pages/admin/Commerce').then((m) => ({ default: m[name] })))
 const Orders = commerce('Orders')
 const Transactions = commerce('Transactions')
-const Reports = commerce('Reports')
+const Reports = lazy(() => import('@/pages/admin/Reports'))
 const Delivery = lazy(() => import('@/pages/admin/Delivery'))
 const Supply = lazy(() => import('@/pages/admin/Supply'))
 const Users = lazy(() => import('@/pages/admin/Users'))
@@ -172,6 +172,11 @@ export default function AdminLayout() {
     mobileScreen.addEventListener('change', changeLayout)
     return () => mobileScreen.removeEventListener('change', changeLayout)
   }, [])
+  useEffect(() => {
+    if (dialog !== 'Search') return
+    patch({ adminSearch: true })
+    return () => patch({ adminSearch: false })
+  }, [dialog, patch])
   if (!authReady) return <Skeleton />
   if (!user)
     return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
@@ -244,8 +249,16 @@ export default function AdminLayout() {
       })}
     </nav>
   )
+  const searchReady =
+    state.catalogScope === 'admin' &&
+    state.catalogReady &&
+    state.orderScope === 'admin' &&
+    state.ordersReady
+  const searchError =
+    (state.catalogScope === 'admin' && state.catalogError) ||
+    (state.orderScope === 'admin' && state.orderError)
   const results =
-    dialog === 'Search'
+    dialog === 'Search' && searchReady
       ? pages
           .flatMap(([key, name]) => {
             const entries = [{ url: '/admin/' + key, text: name }]
@@ -382,7 +395,11 @@ export default function AdminLayout() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search products, customers, orders…"
             />
-            {results.length ? (
+            {searchError ? (
+              <p role="alert">{searchError}</p>
+            ) : !searchReady ? (
+              <p role="status">Loading search results…</p>
+            ) : results.length ? (
               results.map((r) => (
                 <Link key={r.url} onClick={close} className="hover:text-primary" to={r.url}>
                   {r.text}
@@ -394,7 +411,11 @@ export default function AdminLayout() {
           </div>
         ) : (
           <div className="stack">
-            {notifications.length ? (
+            {state.orderError ? (
+              <p role="alert">{state.orderError}</p>
+            ) : !state.ordersReady ? (
+              <p role="status">Loading notifications…</p>
+            ) : notifications.length ? (
               <>
                 {notifications.map((n) => (
                   <Link key={n.id} onClick={close} to={'/admin/orders?view=' + n.id}>

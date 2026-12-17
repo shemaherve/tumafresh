@@ -1,4 +1,5 @@
 import express from 'express'
+import { Prisma } from '@prisma/client'
 import {
   productSchema,
   categorySchema,
@@ -8,6 +9,7 @@ import {
   productFilters,
   adminProductFilters,
   stockFilters,
+  catalogFilters,
 } from '../validation/catalog.js'
 import { prisma } from '../lib/prisma.js'
 import { uploadBufferToCloudinary, uploadDataUrlToCloudinary } from '../lib/cloudinary.js'
@@ -19,6 +21,7 @@ import {
   conflict,
   transaction,
   storeSettings,
+  serializeSettings,
   settingsSchema,
   moveBatch,
   takeStock,
@@ -33,9 +36,13 @@ const publicReads = new Map()
 const publicRead = (key, load) => {
   const current = publicReads.get(key)
   if (current && current.expires > Date.now()) return current.promise
-  const entry = { expires: Date.now() + 10000 }
+  const entry = { expires: Infinity }
   entry.promise = Promise.resolve()
     .then(load)
+    .then((result) => {
+      entry.expires = Date.now() + 10000
+      return result
+    })
     .catch((err) => {
       if (publicReads.get(key) === entry) publicReads.delete(key)
       throw err
@@ -172,66 +179,84 @@ const categoriesQuery = () => prisma.category.findMany({ orderBy: { createdAt: '
 const publicCategories = () => publicRead('categories', categoriesQuery)
 router.get('/categories', async (_req, res) => res.json({ categories: await publicCategories() }))
 
-async function catalog(admin) {
-  const [categories, suppliers, products, batches, movements, settings, sales] = await Promise.all([
-    admin ? categoriesQuery() : publicCategories(),
-    prisma.supplier.findMany({
-      orderBy: { createdAt: 'desc' },
-      select: admin
-        ? undefined
-        : {
-            id: true,
-            name: true,
-            location: true,
-            district: true,
-            province: true,
-          },
-    }),
-    prisma.product.findMany({
-      where: admin ? {} : { active: true },
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-    }),
-    admin
-      ? prisma.batch.findMany({ orderBy: { createdAt: 'desc' } })
-      : prisma.batch.groupBy({
-          by: ['productId'],
-          where: { expires: { gte: kigaliDay() }, qty: { gt: 0 } },
-          _sum: { qty: true },
-        }),
-    admin ? prisma.stockMovement.findMany({ orderBy: { createdAt: 'desc' } }) : [],
-    storeSettings(),
-    admin
-      ? []
-      : prisma.$queryRaw`
-      SELECT item->>'id' AS product, SUM((item->>'qty')::int)::int AS units
-      FROM "Order" CROSS JOIN LATERAL jsonb_array_elements(items) item
-      WHERE status = 'Delivered' GROUP BY item->>'id'`,
-  ])
-  const qty = new Map(batches.map((b) => [b.productId, b._sum?.qty]))
+// Return the complete catalog in one PostgreSQL round trip, without joining
+// independent collections together (which would multiply the number of rows).
+const publicSuppliers = Prisma.sql`
+  SELECT id, name, location, district, province FROM "Supplier" ORDER BY "createdAt" DESC`
+
+function availableProducts() {
+  return Prisma.sql`
+    SELECT p.*, COALESCE(q.stock, 0) AS stock
+    FROM "Product" p LEFT JOIN (
+      SELECT "productId", SUM(qty)::int AS stock FROM "Batch"
+      WHERE expires >= ${kigaliDay()} AND qty > 0 GROUP BY "productId"
+    ) q ON p.id = q."productId"
+    WHERE p.active ORDER BY p."createdAt" DESC, p.id ASC`
+}
+
+function publicProduct(row) {
+  const product = serializeProduct(row)
+  delete product.cost
+  delete product.minimum
+  product.stock = row.stock
+  return product
+}
+
+// Prisma stores these columns as UTC timestamps without a zone. PostgreSQL
+// serializes nested JSON dates without Prisma's usual trailing Z.
+const utc = (date) => new Date(date + 'Z').toISOString()
+const withDates = (row) => ({ ...row, createdAt: utc(row.createdAt), updatedAt: utc(row.updatedAt) })
+
+async function catalog(admin, includeMovements = false) {
+  const suppliers = admin
+    ? Prisma.sql`SELECT * FROM "Supplier" ORDER BY "createdAt" DESC`
+    : publicSuppliers
+  const products = admin
+    ? Prisma.sql`SELECT * FROM "Product" ORDER BY "createdAt" DESC, id ASC`
+    : availableProducts()
+  const history = includeMovements
+    ? Prisma.sql`(SELECT json_agg(m ORDER BY m."createdAt" DESC) FROM "StockMovement" m)`
+    : Prisma.sql`NULL::json`
+  const extras = admin
+    ? Prisma.sql`
+        (SELECT json_agg(b ORDER BY b."createdAt" DESC) FROM "Batch" b) AS batches,
+        ${history} AS movements`
+    : Prisma.sql`
+        (SELECT json_object_agg(s.product, s.units) FROM (
+          SELECT item->>'id' AS product, SUM((item->>'qty')::int)::int AS units
+          FROM "Order" CROSS JOIN LATERAL jsonb_array_elements(items) item
+          WHERE status = 'Delivered' GROUP BY item->>'id'
+        ) s) AS sales`
+  const [result] = await prisma.$queryRaw`
+    SELECT (SELECT json_agg(c ORDER BY c."createdAt") FROM "Category" c) AS categories,
+           (SELECT json_agg(s) FROM (${suppliers}) s) AS suppliers,
+           (SELECT json_agg(p) FROM (${products}) p) AS products,
+           (SELECT row_to_json(t) FROM "StoreSettings" t WHERE t.id = 'store') AS settings,
+           ${extras}`
   return {
-    categories,
-    suppliers,
-    settings,
-    products: products.map((row) => {
-      const p = serializeProduct(row)
-      if (!admin) {
-        delete p.cost
-        delete p.minimum
-        p.stock = qty.get(row.id) || 0
-      }
-      return p
+    categories: (result.categories ?? []).map(withDates),
+    suppliers: admin ? (result.suppliers ?? []).map(withDates) : result.suppliers ?? [],
+    settings: serializeSettings(result.settings),
+    products: (result.products ?? []).map((row) => {
+      const product = admin ? serializeProduct(row) : publicProduct(row)
+      product.createdAt = utc(row.createdAt)
+      return product
     }),
-    batches: admin ? batches.map(serializeBatch) : [],
-    movements: movements.map(serializeMovement),
-    sales: Object.fromEntries(sales.map((s) => [s.product, s.units])),
+    batches: (result.batches ?? []).map(serializeBatch),
+    movements: (result.movements ?? []).map(serializeMovement),
+    sales: result.sales ?? {},
   }
 }
+
+const productList = () => publicRead('products', async () =>
+  (await prisma.$queryRaw(availableProducts())).map(publicProduct))
+const supplierList = () => publicRead('suppliers', () => prisma.$queryRaw(publicSuppliers))
 
 const storefront = () => publicRead('catalog', () => catalog(false))
 router.get('/catalog', async (_req, res) => res.json(await storefront()))
 router.get('/products', async (req, res) => {
   const { q, category, supplier, inStock } = productFilters.parse(req.query)
-  const { products } = await storefront()
+  const products = await productList()
   res.json({
     products: products.filter(
       (p) =>
@@ -242,7 +267,7 @@ router.get('/products', async (req, res) => {
     ),
   })
 })
-router.get('/suppliers', async (_req, res) => res.json({ suppliers: (await storefront()).suppliers }))
+router.get('/suppliers', async (_req, res) => res.json({ suppliers: await supplierList() }))
 router.get('/settings', async (_req, res) => res.json({ settings: await storeSettings() }))
 
 function publicItem(name, load) {
@@ -252,15 +277,9 @@ function publicItem(name, load) {
     res.json({ [name]: row })
   }
 }
-router.get(
-  '/products/:id',
-  publicItem('product', async () => (await storefront()).products),
-)
+router.get('/products/:id', publicItem('product', productList))
 router.get('/categories/:id', publicItem('category', publicCategories))
-router.get(
-  '/suppliers/:id',
-  publicItem('supplier', async () => (await storefront()).suppliers),
-)
+router.get('/suppliers/:id', publicItem('supplier', supplierList))
 router.get('/stock', requireAuth, requireAdmin, async (req, res) => {
   const { product: productId } = stockFilters.parse(req.query)
   const query = { where: { productId }, orderBy: { createdAt: 'desc' } }
@@ -270,9 +289,10 @@ router.get('/stock', requireAuth, requireAdmin, async (req, res) => {
   ])
   res.json({ batches: batches.map(serializeBatch), movements: movements.map(serializeMovement) })
 })
-router.get('/admin/catalog', requireAuth, requireAdmin, async (_req, res) =>
-  res.json(await catalog(true)),
-)
+router.get('/admin/catalog', requireAuth, requireAdmin, async (req, res) => {
+  const { movements } = catalogFilters.parse(req.query)
+  res.json(await catalog(true, movements !== 'false'))
+})
 router.get('/admin/suppliers/:id', requireAuth, requireAdmin, async (req, res) => {
   const supplier = await prisma.supplier.findUnique({ where: { id: req.params.id } })
   if (!supplier) throw conflict('Supplier not found.', 404)

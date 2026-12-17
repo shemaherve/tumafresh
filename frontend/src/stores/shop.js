@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { withStock } from '@/services/productService'
+import { available, withStock } from '@/services/productService'
 import { defaults, totals, cartItems } from '@/services/orderService'
 import { fetchMeApi, signOutApi } from '@/services/authService'
 import { fetchCatalogApi } from '@/services/catalogService'
@@ -11,6 +11,7 @@ import { useMemo } from 'react'
 const key = 'tumafresh-shopping-v2'
 const emptyOrders = { orders: [], transactions: [], customers: [], notifications: [] }
 const emptyCatalog = {
+  hasMovements: false,
   products: [],
   categories: [],
   suppliers: [],
@@ -19,6 +20,7 @@ const emptyCatalog = {
   sales: {},
   settings: defaults,
 }
+let authRequest = 0
 let catalogRequest = 0
 let orderRequest = 0
 function replace(rows, item) {
@@ -58,13 +60,15 @@ export const useShop = create(
       async function manage(id, data) {
         const response = await api.patch('/admin/orders/' + encodeURIComponent(id), data)
         record(response.data)
-        if (data.action === 'approve' || data.status === 'Cancelled' || data.status === 'Successful')
-          await get().hydrateCatalog()
+        const stockChanged =
+          data.action === 'approve' || data.status === 'Cancelled' || data.status === 'Successful'
+        if (stockChanged && get().catalogScope === 'admin') get().hydrateCatalog('admin')
       }
       return {
         ...emptyCatalog,
         ...emptyOrders,
         authUser: null,
+        adminSearch: false,
         session: null,
         authReady: false,
         catalogScope: '',
@@ -80,6 +84,7 @@ export const useShop = create(
         subscribers: [],
         patch: set,
         setAuth: (user, token) => {
+          authRequest++
           if (token) localStorage.setItem(AUTH_TOKEN_KEY, token)
           else if (!user) localStorage.removeItem(AUTH_TOKEN_KEY)
           const state = get()
@@ -117,22 +122,32 @@ export const useShop = create(
           get().setAuth(null)
         },
         hydrateAuth: async () => {
+          const request = ++authRequest
           try {
             const { user } = await fetchMeApi()
-            get().setAuth(user)
+            if (request === authRequest) get().setAuth(user)
           } catch (error) {
+            if (request !== authRequest) return
             if (error.response?.status === 401) get().setAuth(null)
             else set({ authReady: true, authError: error.message })
           }
         },
-        hydrateCatalog: async (scope = get().catalogScope || 'public') => {
+        hydrateCatalog: async (
+          scope = get().catalogScope || 'public',
+          includeMovements = get().hasMovements,
+        ) => {
           const request = ++catalogRequest
           if (scope !== get().catalogScope)
             set({ ...emptyCatalog, catalogReady: false, catalogScope: scope, catalogError: '' })
           try {
-            const data = await fetchCatalogApi(scope === 'admin')
+            const data = await fetchCatalogApi(scope === 'admin', includeMovements)
             if (request !== catalogRequest) return
-            set({ ...data, catalogReady: true, catalogError: '' })
+            set({
+              ...data,
+              hasMovements: scope === 'admin' && includeMovements,
+              catalogReady: true,
+              catalogError: '',
+            })
           } catch (e) {
             if (request === catalogRequest) set({ catalogError: e.message || 'Catalog unavailable.' })
           }
@@ -143,6 +158,12 @@ export const useShop = create(
             set({ ...emptyOrders, orderScope: scope, ordersReady: false, orderError: '' })
           if (!scope) return
           try {
+            if (scope === 'alerts') {
+              const { data } = await api.get('/admin/notifications')
+              if (request === orderRequest)
+                set({ notifications: data.notifications, ordersReady: true, orderError: '' })
+              return
+            }
             const single = scope.startsWith('ref:')
             const url = single
               ? '/orders/' + encodeURIComponent(scope.slice(4))
@@ -162,16 +183,17 @@ export const useShop = create(
             })
           } catch (error) {
             if (request !== orderRequest) return
-            if (error.response?.status === 404)
+            if (scope.startsWith('ref:') && error.response?.status === 404)
               set({ ...emptyOrders, ordersReady: true, orderError: '' })
             else set({ orderError: error.message || 'Orders unavailable.' })
           }
         },
         setQty: (id, qty) => {
-          const product = withStock(get()).find((p) => p.id === id)
+          const { products, batches } = get()
+          const product = products.find((p) => p.id === id)
           const cart = { ...get().cart },
             previous = cart[id] || 0
-          const unavailable = !product?.active || qty > product.stock
+          const unavailable = !product?.active || qty > (product.stock ?? available(batches, id))
           if (!Number.isInteger(qty) || qty < 0 || (unavailable && qty > previous))
             return toast.error('That quantity is unavailable.')
           if (qty) cart[id] = qty
@@ -250,6 +272,5 @@ export function useAdminUser() {
   return { ...user, role: user.role === 'ADMIN' ? 'manager' : 'clerk' }
 }
 export function useWishlist() {
-  const { wishes, session } = useShop()
-  return wishes[session || 'guest'] || []
+  return useShop((s) => s.wishes[s.session || 'guest']) || []
 }

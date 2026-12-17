@@ -116,14 +116,14 @@ export default function Inventory({ module }) {
     expiry = module === 'expiring'
   const stockIn = module === 'stock-in'
   const catalog = products.map((p) => ({ ...p, status: stockStatus(p) }))
-  const name = (key) => products.find((p) => p.id === key)?.name
+  const names = new Map(products.map((p) => [p.id, p.name]))
   const lots = batches
     .filter((b) => b.qty)
-    .map((b) => ({ ...b, name: name(b.product), status: expiryStatus(b) }))
+    .map((b) => ({ ...b, name: names.get(b.product), status: expiryStatus(b) }))
     .sort((a, b) => a.expires.localeCompare(b.expires))
   const records = movements
     .filter((m) => overview || stockIn === m.qty > 0)
-    .map((m) => ({ ...m, name: name(m.product) }))
+    .map((m) => ({ ...m, name: names.get(m.product) }))
   const stockCols = [
     ['Product', (p) => <ProductName product={p} />],
     ['Available', 'stock'],

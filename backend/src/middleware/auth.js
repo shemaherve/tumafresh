@@ -61,7 +61,21 @@ function invalidSession(res, message) {
   return res.status(401).json({ message })
 }
 
-export async function requireAuth(req, res, next) {
+// Authorize against the current database role on every request. Only the account
+// routes need the full profile and address list.
+export function requireAuth(req, res, next) {
+  return authenticate(req, res, next, { select: { id: true, role: true } })
+}
+
+export function requireAccount(req, res, next) {
+  return authenticate(req, res, next, { include: { addresses: { orderBy: { createdAt: 'desc' } } } })
+}
+
+export function optionalAccount(req, res, next) {
+  return extractToken(req) ? requireAccount(req, res, next) : next()
+}
+
+async function authenticate(req, res, next, fields) {
   try {
     const token = extractToken(req)
     if (!token) {
@@ -71,7 +85,7 @@ export async function requireAuth(req, res, next) {
     const payload = jwt.verify(token, process.env.JWT_SECRET)
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
-      include: { addresses: { orderBy: { createdAt: 'desc' } } },
+      ...fields,
     })
     if (!user) return invalidSession(res, 'Session is no longer valid.')
     req.user = user

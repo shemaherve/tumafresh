@@ -9,10 +9,10 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import { faHeart as heart } from '@fortawesome/free-regular-svg-icons'
 import { Icon, Button, More, Empty } from '@/components/common/Shared'
-import { useShop, useWishlist } from '@/stores/shop'
+import { useShop } from '@/stores/shop'
 import { money } from '@/utils/format'
 export function Wish({ id }) {
-  const saved = useWishlist().includes(id),
+  const saved = useShop((s) => s.wishes[s.session || 'guest']?.includes(id) ?? false),
     wish = useShop((s) => s.wish)
   return (
     <button

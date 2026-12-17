@@ -1,32 +1,16 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
-import { FormProvider, useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { Button, More, Modal, Empty, Status, Skeleton } from '@/components/common/Shared'
 import ProfileHeader from '@/components/customer/ProfileHeader'
 import ProfileForm from '@/components/customer/ProfileForm'
 import '@/styles/profile.css'
-import AddressFields, { address } from '@/components/customer/AddressFields'
-import { addressDefaults } from '@/services/locations'
 import { useCustomer, useShop } from '@/stores/shop'
 import { money, id, dateText, formatAddress } from '@/utils/format'
 import { api } from '@/services/api'
 import { Receipt } from './Tracking'
 
-function AddressForm({ values, onSave }) {
-  const form = useForm({ resolver: zodResolver(address), defaultValues: values })
-  return (
-    <FormProvider {...form}>
-      <form noValidate onSubmit={form.handleSubmit((values) => onSave(values))} className="stack">
-        <AddressFields />
-        <Button disabled={form.formState.isSubmitting}>
-          {form.formState.isSubmitting ? 'Saving…' : 'Save changes'}
-        </Button>
-      </form>
-    </FormProvider>
-  )
-}
+const AddressForm = lazy(() => import('@/components/customer/AddressForm'))
 const tabs = {
   '': 'Overview',
   profile: 'Overview',
@@ -113,6 +97,7 @@ export default function Account() {
   if (!customer) return <Navigate to="/login" state={{ from: location.pathname }} replace />
   if (!Object.hasOwn(tabs, tab)) return <Navigate to="/account" replace />
   const orders = state.orders.filter((o) => o.customer === customer.id)
+  const payments = new Map(state.transactions.map((t) => [t.order, t]))
   const order = orders.find((o) => o.id === ref)
   async function saveAddress(values, removeId) {
     const existing = addresses.find((a) => a.id === edit?.id)
@@ -164,7 +149,11 @@ export default function Account() {
                 ))}
                 <Button onClick={() => setEdit({ id: id('A') })}>Add address</Button>
                 <Modal title="Delivery address" open={edit} onClose={() => setEdit(null)}>
-                  <AddressForm values={addressDefaults(edit, state.location)} onSave={saveAddress} />
+                  {edit && (
+                    <Suspense fallback={<Skeleton />}>
+                      <AddressForm values={edit} location={state.location} onSave={saveAddress} />
+                    </Suspense>
+                  )}
                 </Modal>
               </>
             )}
@@ -181,8 +170,8 @@ export default function Account() {
               ['orders', 'transactions'].includes(tab) &&
               (orders.length ? (
                 orders.map((o) => {
-                  const tx = state.transactions.find((t) => t.order === o.id),
-                    payment = tab === 'transactions'
+                  const tx = payments.get(o.id),
+                    payment = tab === 'transactions' && !!tx
                   return (
                     <Link
                       key={o.id}

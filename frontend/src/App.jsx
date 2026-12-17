@@ -5,18 +5,34 @@ import Home from './pages/customer/Home'
 import { Skeleton, Failure, Button } from './components/common/Shared'
 import { Categories } from './components/customer/Products'
 import { useStoreData } from './hooks/useStoreData'
-const Shop = lazy(() => import('./pages/customer/Shop'))
-const Wishlist = lazy(() => import('./pages/customer/Shop').then((m) => ({ default: m.Wishlist })))
-const Details = lazy(() => import('./pages/customer/Shop').then((m) => ({ default: m.Details })))
-const Suppliers = lazy(() => import('./pages/customer/Suppliers'))
-const Admin = lazy(() => import('./layouts/AdminLayout'))
+const loadShop = () => import('./pages/customer/Shop')
+const loadTracking = () => import('./pages/customer/Tracking')
+const pageLoaders = {
+  shop: loadShop,
+  offers: loadShop,
+  product: loadShop,
+  wishlist: loadShop,
+  supply: () => import('./pages/customer/Suppliers'),
+  admin: () => import('./layouts/AdminLayout'),
+  account: () => import('./pages/customer/Account'),
+  cart: () => import('./pages/customer/Cart'),
+  checkout: () => import('./pages/customer/Checkout'),
+  payment: () => import('./pages/customer/Payment'),
+  track: loadTracking,
+  confirmation: loadTracking,
+}
+const Shop = lazy(loadShop)
+const Wishlist = lazy(() => loadShop().then((m) => ({ default: m.Wishlist })))
+const Details = lazy(() => loadShop().then((m) => ({ default: m.Details })))
+const Suppliers = lazy(pageLoaders.supply)
+const Admin = lazy(pageLoaders.admin)
 const Auth = lazy(() => import('./layouts/AuthLayout'))
 const authModes = { '/login': 'login', '/register': 'register', '/forgot-password': 'forgot' }
-const Account = lazy(() => import('./pages/customer/Account'))
-const Cart = lazy(() => import('./pages/customer/Cart').then((m) => ({ default: m.Cart })))
-const Checkout = lazy(() => import('./pages/customer/Cart').then((m) => ({ default: m.Checkout })))
-const Payment = lazy(() => import('./pages/customer/Payment'))
-const Tracking = lazy(() => import('./pages/customer/Tracking'))
+const Account = lazy(pageLoaders.account)
+const Cart = lazy(() => pageLoaders.cart().then((m) => ({ default: m.Cart })))
+const Checkout = lazy(pageLoaders.checkout)
+const Payment = lazy(pageLoaders.payment)
+const Tracking = lazy(loadTracking)
 class Boundary extends Component {
   state = { error: false }
   static getDerivedStateFromError() {
@@ -32,6 +48,12 @@ export default function App() {
   const background = authMode ? location.state?.background || { pathname: '/' } : location
   const { pathname, hash } = background
   const { loading, error, retry } = useStoreData(background)
+  useEffect(() => {
+    // Download this route's code during the data request. React.lazy handles any import error.
+    if (!loading) return
+    const page = pathname.startsWith('/checkout/payment') ? 'payment' : pathname.split('/')[1]
+    if (Object.hasOwn(pageLoaders, page)) pageLoaders[page]().catch(() => {})
+  }, [loading, pathname])
   useEffect(() => {
     if (!hash) window.scrollTo(0, 0)
   }, [pathname, hash])

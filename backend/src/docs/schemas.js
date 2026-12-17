@@ -313,6 +313,7 @@ export const schemas = {
   }),
   OrderResult: object({ order: ref('Order'), transaction: ref('Payment') }),
   OrderHistory: object(orderList),
+  StaffNotification: object({ id: order, message: string('Payment submitted by Aline Example') }),
   StaffOrders: object({ ...orderList, customers: list(object({ id, name: identity.name })) }),
 }
 for (const name of ['Batch', 'Movement']) schemas[name + 'OrNull'] = { ...schemas[name], nullable: true }

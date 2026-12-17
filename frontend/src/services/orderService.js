@@ -30,9 +30,8 @@ export function totals(items, settings, code = '', pickup = false) {
   return { subtotal, discount, fee, total: subtotal + fee - discount }
 }
 export function cartItems(state) {
-  return withStock(state)
-    .filter((p) => state.cart[p.id])
-    .map((p) => ({ ...p, qty: state.cart[p.id] }))
+  const products = state.products.filter((p) => state.cart[p.id])
+  return withStock({ ...state, products }).map((p) => ({ ...p, qty: state.cart[p.id] }))
 }
 export function place(state, contact) {
   const cart = cartItems(state)
