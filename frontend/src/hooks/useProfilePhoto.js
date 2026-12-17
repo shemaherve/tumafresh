@@ -14,8 +14,15 @@ export function useProfilePhoto(initial = '') {
     setBusy(true)
     setError('')
     try {
-      setPhoto(await previewImage(selected, 320))
-      setFile(selected)
+      const preview = await previewImage(selected, 320)
+      // Keep multipart requests below the default Vercel Function payload limit.
+      let file = selected
+      if (selected.size > 4_000_000) {
+        const blob = await (await fetch(preview)).blob()
+        file = new File([blob], 'profile.' + blob.type.split('/')[1], { type: blob.type })
+      }
+      setPhoto(preview)
+      setFile(file)
     } catch {
       setError('Choose a valid JPG, PNG or WebP image up to 8 MB.')
     } finally {

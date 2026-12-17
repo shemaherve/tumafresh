@@ -2,10 +2,9 @@ import axios from 'axios'
 
 export const AUTH_TOKEN_KEY = 'tumafresh-auth-token'
 
-const defaultApiUrl = import.meta.env.DEV ? '/api' : 'https://tmfbackend.vercel.app/api'
-
+// Vite and Vercel proxy /api so guest checkout and private receipt cookies stay first-party.
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || defaultApiUrl,
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   timeout: 35000,
   withCredentials: true,
 })

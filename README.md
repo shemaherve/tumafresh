@@ -6,6 +6,15 @@ TumaFresh is a grocery storefront and administration app for Rwanda. The React c
 
 Open [Swagger UI](http://localhost:5000/api-docs) once the API starts. The same reference is available through the [Vite proxy](http://localhost:5173/api/docs/). Download the [OpenAPI document](http://localhost:5000/api/openapi.json) or see the [backend guide](backend/README.md) for authentication, test commands and a demonstration workflow.
 
+## Vercel
+
+The storefront and API use separate Vercel projects in this repository. The current public links are [TumaFresh](https://tumafresh.vercel.app/), [Swagger UI](https://tmfbackend.vercel.app/api-docs) and [database health](https://tmfbackend.vercel.app/api/health).
+
+- Set the backend root to `backend`. Configure `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, the three Cloudinary variables and `CLIENT_URL` in the backend environment. Use the storefront origin for `CLIENT_URL`. Keep secrets out of the Vite project.
+- Set the Vite project root to `frontend`, build with `npm run build` and publish `dist`. Keep [source files outside the root directory](https://vercel.com/docs/monorepos/monorepo-faq) enabled so checkout can import the Rwanda location file.
+- Leave `VITE_API_URL` unset or set it to `/api`. The [API rewrite](frontend/vercel.json) precedes the storefront fallback so the browser sends cookies on the storefront origin. Update its destination if the backend domain changes. See [Vercel external rewrites](https://vercel.com/docs/routing/rewrites).
+- After publishing, check `/api/health` on both origins for JSON, refresh `/shop` and open the API documentation. Use a test account to check sign-in and guest checkout in separate browser profiles. Keep raw multipart uploads within the [function payload limits](https://vercel.com/docs/functions/limitations). The storefront compresses large profile photos before sending them.
+
 ## Run locally
 
 Use Node.js 22.12 or newer in the Node 22 line and npm. Configure `backend/.env` using [the environment template](backend/.env.example). Keep the database URL, JWT secret and Cloudinary credentials private.
