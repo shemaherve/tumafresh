@@ -67,6 +67,97 @@ body > main {
   padding: 10px 15px;
   border-radius: 8px;
 }
+#bearer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #b9d4bf;
+  background: white;
+  font: inherit;
+  color: inherit;
+  border-radius: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+#bearer:hover,
+#bearer.active {
+  background: #ecf9ef;
+  border-color: #70b281;
+}
+#notifications {
+  position: fixed;
+  top: 84px;
+  right: 16px;
+  width: min(380px, calc(100vw - 32px));
+  z-index: 10000;
+  display: grid;
+  gap: 10px;
+  pointer-events: none;
+}
+.notice {
+  --accent: #166534;
+  --tint: #e2f6e7;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 12px;
+  padding: 16px;
+  background: white;
+  border: 1px solid var(--tint);
+  border-radius: 12px;
+  box-shadow:
+    0 6px 30px #142c1e24,
+    0 1px 5px #142c1e12;
+  pointer-events: auto;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.notice[role='alert'] {
+  --accent: #b42318;
+  --tint: #fee9e7;
+}
+.notice::before {
+  content: '✓';
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 800;
+  font-size: 17px;
+  text-align: center;
+  border-radius: 50%;
+  width: 28px;
+  line-height: 28px;
+}
+.notice[role='alert']::before {
+  content: '!';
+}
+.notice strong {
+  color: var(--accent);
+  font-size: 15px;
+}
+.notice p {
+  margin: 4px 0;
+}
+.notice small {
+  color: #506057;
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.notice button {
+  border: none;
+  background: transparent;
+  color: #506057;
+  font-size: 22px;
+  margin: -6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.notice button:hover {
+  background: #f0f4f1;
+}
 .context {
   margin: 34px 0 8px;
   gap: 10px;
@@ -246,7 +337,14 @@ body > main {
     gap: 6px;
   }
   .mast nav {
+    gap: 8px;
     font-size: 12px;
+  }
+  #notifications {
+    top: 74px;
+  }
+  #bearer {
+    padding: 8px;
   }
   .mast nav a:last-child {
     padding: 9px 10px;
@@ -348,5 +446,22 @@ body > main {
   .swagger-ui .opblock-body .opblock-section-header {
     flex-wrap: wrap;
     gap: 8px;
+  }
+}
+@media (max-width: 430px) {
+  .mast nav a:last-child span:first-child {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  #bearer svg {
+    display: none;
+  }
+  .mast nav a:last-child,
+  #bearer {
+    padding-inline: 6px;
+  }
+  .brand {
+    font-size: 18px;
   }
 }

@@ -20,9 +20,9 @@ For existing databases with the previous catalog schema only, run `npx prisma db
 [Swagger UI](http://localhost:5000/api-docs) serves the complete API reference. The [OpenAPI 3.0 JSON](http://localhost:5000/api/openapi.json) can also be imported into a REST client. The path definitions include `/api`. Use the origin of the Express server as the host, for example `http://localhost:5000`. Both the UI and its assets also work through [Vite](http://localhost:5173/api/docs/).
 
 1. Open **System**, select **GET /api/health**, then choose **Try it out** and **Execute**. A working connection returns HTTP 200 and `{"ok":true,"database":"connected"}`.
-2. Use **POST /api/auth/signin** with your own username or email and password. The browser keeps the HttpOnly session cookie. For bearer authentication, copy the response token into **Authorize → bearerAuth** without adding the word Bearer. A bearer token takes precedence over the session cookie.
-3. Check your identity with **GET /api/auth/me**. Change roles by clearing any bearer authorization, signing out and signing in again. Use separate browser profiles for a simultaneous customer and staff demonstration.
-4. In **Try it out**, replace example IDs, credentials and payment details. Executing a write changes the connected store. Use a test database for a demonstration. The examples are illustrative and contain no customer data.
+2. Use **POST /api/auth/signin** with your own username or email and password. The browser keeps the HttpOnly session cookie. Swagger UI automatically sets the Bearer token after sign-in or registration for the current page. To use an existing JWT, open **Bearer auth** or **Authorize → bearerAuth** and paste it without the Bearer prefix. A bearer token takes precedence over the session cookie.
+3. Check your identity with **GET /api/auth/me**. Use **POST /api/auth/signout** to clear the session cookie and Swagger UI’s Bearer token before switching accounts. Use separate browser profiles for a simultaneous customer and staff demonstration.
+4. In **Try it out**, replace example IDs, credentials and payment details. Select **Execute** to see a success or error message at the top right and the full response below the operation. Executing a write changes the connected store. Use a test database for a demonstration. The examples are illustrative and contain no customer data.
 
 ### Access
 

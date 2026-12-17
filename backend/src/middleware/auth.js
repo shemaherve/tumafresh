@@ -55,26 +55,31 @@ export function extractToken(req) {
   return null
 }
 
+function invalidSession(res, message) {
+  res.clearCookie(TOKEN_COOKIE, clearCookieOptions())
+  res.set('WWW-Authenticate', 'Bearer error="invalid_token"')
+  return res.status(401).json({ message })
+}
+
 export async function requireAuth(req, res, next) {
   try {
     const token = extractToken(req)
-    if (!token) return res.status(401).json({ message: 'Authentication required.' })
+    if (!token) {
+      res.set('WWW-Authenticate', 'Bearer')
+      return res.status(401).json({ message: 'Authentication required.' })
+    }
     const payload = jwt.verify(token, process.env.JWT_SECRET)
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
       include: { addresses: { orderBy: { createdAt: 'desc' } } },
     })
-    if (!user) {
-      res.clearCookie(TOKEN_COOKIE, clearCookieOptions())
-      return res.status(401).json({ message: 'Session is no longer valid.' })
-    }
+    if (!user) return invalidSession(res, 'Session is no longer valid.')
     req.user = user
     next()
   } catch (error) {
     if (!['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name))
       return next(error)
-    res.clearCookie(TOKEN_COOKIE, clearCookieOptions())
-    return res.status(401).json({ message: 'Invalid or expired session.' })
+    return invalidSession(res, 'Invalid or expired session.')
   }
 }
 

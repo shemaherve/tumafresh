@@ -84,7 +84,7 @@ documentation.get(['/api/openapi.json', '/openapi.json'], (_req, res) =>
 for (const file of ['swagger-ui.css', 'swagger-ui-bundle.js']) {
   documentation.get('/api/docs/' + file, (_req, res) => res.sendFile(file, { root: dist, maxAge: '1d' }))
 }
-for (const file of ['mark.svg', 'theme.css', 'start.js']) {
+for (const file of ['mark.svg', 'theme.css', 'start.js', 'feedback.js']) {
   documentation.get('/api/docs/' + file, (_req, res) => res.sendFile(file, { root }))
 }
 documentation.get(['/api-docs', '/api/docs'], (_req, res) => {
@@ -98,7 +98,7 @@ documentation.get(['/api-docs', '/api/docs'], (_req, res) => {
   <link rel="stylesheet" href="/api/docs/swagger-ui.css">
   <link rel="stylesheet" href="/api/docs/theme.css">
   <script defer src="/api/docs/swagger-ui-bundle.js"></script>
-  <script defer src="/api/docs/start.js"></script>
+  <script type="module" src="/api/docs/start.js"></script>
 </head>
 <body>
   <header class="mast">
@@ -107,10 +107,28 @@ documentation.get(['/api-docs', '/api/docs'], (_req, res) => {
       <span class="eyeline">API reference</span>
       <nav aria-label="API resources">
         <a href="/api/health" target="_blank" rel="noopener">Health check</a>
-        <a href="/api/openapi.json" download="tumafresh.openapi.json">OpenAPI JSON <span aria-hidden="true">↓</span></a>
+        <button id="bearer" type="button" aria-haspopup="dialog" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="4" y="10" width="16" height="12" rx="3"/>
+            <path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v4"/>
+          </svg>
+          <span aria-live="polite">Bearer auth</span>
+        </button>
+        <a href="/api/openapi.json" download="tumafresh.openapi.json" aria-label="Download OpenAPI JSON"><span>OpenAPI </span>JSON <span aria-hidden="true">↓</span></a>
       </nav>
     </div>
   </header>
+  <div id="notifications"></div>
+  <template id="notification">
+    <div class="notice">
+      <div>
+        <strong></strong>
+        <p></p>
+        <small></small>
+      </div>
+      <button type="button" aria-label="Dismiss notification">×</button>
+    </div>
+  </template>
   <main>
     <div class="context">Swagger UI <span>·</span> ${count} operations <span>·</span> ${openapi.tags.length} groups</div>
     <div id="swagger-ui"><p role="status">Loading the API reference…</p></div>

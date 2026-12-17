@@ -65,11 +65,19 @@ test('docs, session state, validation and anonymous access checks work without a
   const base = 'http://127.0.0.1:' + server.address().port
   const docs = await fetch(base + '/api-docs')
   assert.match(await docs.text(), /swagger-ui-bundle.js/)
+  for (const asset of ['start.js', 'feedback.js']) {
+    const script = await fetch(base + '/api/docs/' + asset)
+    assert.equal(script.status, 200)
+    assert.match(script.headers.get('content-type'), /javascript/)
+  }
   assert.deepEqual(
     await (await fetch(base + '/api/openapi.json')).json(),
     JSON.parse(JSON.stringify(openapi)),
   )
   assert.deepEqual(await (await fetch(base + '/api/auth/me')).json(), { user: null })
+  const expired = await fetch(base + '/api/auth/me', { headers: { Authorization: 'Bearer invalid' } })
+  assert.equal(expired.status, 401)
+  assert.equal(expired.headers.get('www-authenticate'), 'Bearer error="invalid_token"')
   assert.equal((await fetch(base + '/api/missing-endpoint')).status, 404)
   for (const { url, method, op } of operations) {
     const required =
@@ -77,6 +85,7 @@ test('docs, session state, validation and anonymous access checks work without a
     if (!required) continue
     const response = await fetch(base + url.replace('{id}', 'example'), { method: method.toUpperCase() })
     assert.equal(response.status, 401, op.operationId)
+    assert.equal(response.headers.get('www-authenticate'), 'Bearer', op.operationId)
     assert.ok((await response.json()).message)
   }
   for (const path of [
