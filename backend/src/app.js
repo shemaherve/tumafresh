@@ -19,7 +19,12 @@ const configuredOrigins = (process.env.CLIENT_URL || process.env.FRONTEND_URL ||
   .filter(Boolean)
 
 const allowedOrigins = [
-  ...new Set(['https://tumafresh.vercel.app', 'http://localhost:5173', ...configuredOrigins]),
+  ...new Set([
+    'https://tumafresh.vercel.app',
+    'https://tmfbackend.vercel.app',
+    'http://localhost:5173',
+    ...configuredOrigins,
+  ]),
 ]
 
 const localOriginPattern =

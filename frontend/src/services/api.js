@@ -2,8 +2,10 @@ import axios from 'axios'
 
 export const AUTH_TOKEN_KEY = 'tumafresh-auth-token'
 
+const defaultApiUrl = import.meta.env.DEV ? '/api' : 'https://tmfbackend.vercel.app/api'
+
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: import.meta.env.VITE_API_URL || defaultApiUrl,
   timeout: 35000,
   withCredentials: true,
 })

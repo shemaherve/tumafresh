@@ -9,7 +9,36 @@ const dist = swagger.getAbsoluteFSPath()
 const count = Object.values(openapi.paths).reduce((n, methods) => n + Object.keys(methods).length, 0)
 const spec = JSON.stringify(openapi, null, 2)
 
-documentation.get('/', (_req, res) => res.redirect('/api-docs'))
+documentation.get('/', (_req, res) => {
+  res.status(200).type('html').send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TumaFresh Backend</title>
+  <link rel="icon" href="/api/docs/mark.svg" type="image/svg+xml">
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f172a; color: #f8fafc; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; padding: 24px; }
+    main { max-width: 720px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.35); }
+    pre { margin: 0 0 20px; font-size: clamp(14px, 2.2vw, 18px); color: #4ade80; white-space: pre-wrap; font-weight: 700; }
+    .links { display: flex; flex-wrap: wrap; gap: 12px; font-family: system-ui, -apple-system, sans-serif; }
+    a { color: #e2e8f0; background: #0f172a; border: 1px solid #334155; padding: 10px 14px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 600; }
+    a:hover { border-color: #4ade80; color: #4ade80; }
+  </style>
+</head>
+<body>
+  <main>
+    <pre>======== TUMAFRESH BACKEND IS RUNNING   100%    =====</pre>
+    <div class="links">
+      <a href="/api-docs">Swagger UI</a>
+      <a href="/api/health">Health Check</a>
+      <a href="/api/openapi.json">OpenAPI JSON</a>
+      <a href="https://tumafresh.vercel.app/" target="_blank" rel="noopener">Open Storefront</a>
+    </div>
+  </main>
+</body>
+</html>`)
+})
 documentation.get(['/api/openapi.json', '/openapi.json'], (_req, res) =>
   res.type('application/json').send(spec),
 )
