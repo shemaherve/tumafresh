@@ -13,14 +13,14 @@ import { documentation } from './docs/router.js'
 export const app = express()
 app.disable('x-powered-by')
 
-const allowedOrigins = (
-  process.env.CLIENT_URL ||
-  process.env.FRONTEND_URL ||
-  'http://localhost:5173'
-)
+const configuredOrigins = (process.env.CLIENT_URL || process.env.FRONTEND_URL || '')
   .split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean)
+
+const allowedOrigins = [
+  ...new Set(['https://tumafresh.vercel.app', 'http://localhost:5173', ...configuredOrigins]),
+]
 
 const localOriginPattern =
   /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/i
