@@ -1,4 +1,5 @@
 import { feedbackPlugin } from './feedback.js'
+import { editorPlugin } from './editor.js'
 
 const notifications = document.querySelector('#notifications')
 const template = document.querySelector('#notification')
@@ -41,7 +42,7 @@ window.ui = window.SwaggerUIBundle({
   persistAuthorization: false,
   validatorUrl: null,
   queryConfigEnabled: false,
-  plugins: [feedbackPlugin(notify)],
+  plugins: [feedbackPlugin(notify), editorPlugin(notify)],
   onComplete: () => {
     bearer.disabled = false
   },

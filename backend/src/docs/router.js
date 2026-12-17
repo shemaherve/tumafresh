@@ -84,7 +84,7 @@ documentation.get(['/api/openapi.json', '/openapi.json'], (_req, res) =>
 for (const file of ['swagger-ui.css', 'swagger-ui-bundle.js']) {
   documentation.get('/api/docs/' + file, (_req, res) => res.sendFile(file, { root: dist, maxAge: '1d' }))
 }
-for (const file of ['mark.svg', 'theme.css', 'start.js', 'feedback.js']) {
+for (const file of ['mark.svg', 'theme.css', 'start.js', 'feedback.js', 'editor.js']) {
   documentation.get('/api/docs/' + file, (_req, res) => res.sendFile(file, { root }))
 }
 documentation.get(['/api-docs', '/api/docs'], (_req, res) => {

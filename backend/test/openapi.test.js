@@ -6,6 +6,7 @@ import Ajv from 'ajv-draft-04'
 import addFormats from 'ajv-formats'
 import { app, mounts } from '../src/app.js'
 import { openapi } from '../src/docs/openapi.js'
+import { editors, editValues } from '../src/docs/editor.js'
 
 const operations = Object.entries(openapi.paths).flatMap(([url, methods]) =>
   Object.entries(methods).map(([method, op]) => ({ url, method, op })),
@@ -58,6 +59,53 @@ test('all request and response examples conform to the published schemas', async
   }
 })
 
+test('ID editors load the right single-record route and produce valid editable requests', async () => {
+  const spec = await Parser.dereference(structuredClone(openapi))
+  const ajv = new Ajv({ strict: false, formats: { password: true } })
+  addFormats(ajv)
+  for (const [id, editor] of Object.entries(editors)) {
+    const { url, method } = operations.find(({ op }) => op.operationId === id)
+    const lookup = spec.paths[editor.read || url].get
+    const row = lookup.responses[200].content['application/json'].example[editor.resource]
+    assert.ok(row.id)
+    const input = spec.paths[url][method].requestBody.content['application/json'].schema
+    assert.deepEqual(input, spec.components.schemas[editor.schema])
+    const values = editValues(row, input.properties)
+    const validate = ajv.compile(input)
+    assert.ok(validate(values), id + ' ' + ajv.errorsText(validate.errors))
+    assert.ok(!('id' in values) && !('createdAt' in values))
+    if (id === 'updateUser') {
+      for (const key of [
+        'username',
+        'name',
+        'firstName',
+        'lastName',
+        'role',
+        'email',
+        'country',
+        'phone',
+        'emergencyName',
+        'relationship',
+        'emergencyPhone',
+      ]) {
+        assert.equal(values[key], row[key], key)
+      }
+      assert.equal(values.password, '')
+      assert.equal(values.removePhoto, false)
+      assert.ok(!('adminRoleId' in values) && !('addresses' in values))
+    }
+    if (id === 'updateProduct') {
+      assert.equal(values.expectedStock, row.stock)
+      assert.equal(values.seasonal, false)
+      assert.deepEqual(values.images, row.images)
+    }
+    if (id === 'updateSupplier') {
+      assert.equal(values.phone, row.phone)
+      assert.ok(lookup.security.some((entry) => entry.bearerAuth))
+    }
+  }
+})
+
 test('docs, session state, validation and anonymous access checks work without a database', async (t) => {
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -65,7 +113,7 @@ test('docs, session state, validation and anonymous access checks work without a
   const base = 'http://127.0.0.1:' + server.address().port
   const docs = await fetch(base + '/api-docs')
   assert.match(await docs.text(), /swagger-ui-bundle.js/)
-  for (const asset of ['start.js', 'feedback.js']) {
+  for (const asset of ['start.js', 'feedback.js', 'editor.js']) {
     const script = await fetch(base + '/api/docs/' + asset)
     assert.equal(script.status, 200)
     assert.match(script.headers.get('content-type'), /javascript/)

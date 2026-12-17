@@ -127,7 +127,9 @@ router.patch('/:id', upload.single('photo'), async (req, res, next) => {
     const existing = await prisma.user.findUnique({ where: { id } })
     if (!existing) return res.status(404).json({ message: 'User not found.' })
 
-    const parsed = updateUserSchema.safeParse(cleanMultipart(req, ['email']))
+    const parsed = updateUserSchema.safeParse(
+      cleanMultipart(req, ['email', 'lastName', 'emergencyName', 'relationship', 'emergencyPhone']),
+    )
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
       return res.status(400).json({ field: issue.path[0], message: issue.message })
@@ -165,7 +167,16 @@ router.patch('/:id', upload.single('photo'), async (req, res, next) => {
       updates.email = cleanEmail
     }
 
-    if (data.name !== undefined) {
+    // The editor can send the full name and its parts together. Preserve unchanged name boundaries.
+    const firstName = data.firstName ?? existing.firstName ?? ''
+    const lastName = data.lastName ?? existing.lastName ?? ''
+    if (firstName !== (existing.firstName ?? '') || lastName !== (existing.lastName ?? '')) {
+      const name = [firstName, lastName].filter(Boolean).join(' ')
+      if (!firstName || name.length < 2) {
+        return res.status(400).json({ field: 'firstName', message: 'Enter a valid first name.' })
+      }
+      Object.assign(updates, { name, firstName, lastName })
+    } else if (data.name !== undefined && data.name !== existing.name) {
       const { firstName, lastName } = splitName(data.name)
       updates.name = data.name
       updates.firstName = firstName
@@ -174,7 +185,10 @@ router.patch('/:id', upload.single('photo'), async (req, res, next) => {
 
     if (data.phone !== undefined) updates.phone = data.phone
     if (data.country !== undefined) updates.country = data.country
-    if (data.role !== undefined) {
+    for (const key of ['emergencyName', 'relationship', 'emergencyPhone']) {
+      if (data[key] !== undefined) updates[key] = data[key] || null
+    }
+    if (data.role !== undefined && data.role !== existing.role) {
       updates.role = data.role
       updates.adminRoleId = adminRoleIdFor(data.role)
     }

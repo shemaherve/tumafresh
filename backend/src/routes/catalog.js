@@ -134,6 +134,7 @@ async function normalizeProductBody(req, partial = false) {
         if (body[key] === '') delete body[key]
       }
     }
+    if (body.expectedStock !== undefined) body.expectedStock = Number(body.expectedStock)
     const rawImages = Array.isArray(body.images)
       ? body.images
       : typeof body.images === 'string' && body.images.trim()
@@ -272,6 +273,11 @@ router.get('/stock', requireAuth, requireAdmin, async (req, res) => {
 router.get('/admin/catalog', requireAuth, requireAdmin, async (_req, res) =>
   res.json(await catalog(true)),
 )
+router.get('/admin/suppliers/:id', requireAuth, requireAdmin, async (req, res) => {
+  const supplier = await prisma.supplier.findUnique({ where: { id: req.params.id } })
+  if (!supplier) throw conflict('Supplier not found.', 404)
+  res.json({ supplier })
+})
 router.get('/admin/products', requireAuth, requireAdmin, async (req, res) => {
   const { q, category, supplier, inStock, active } = adminProductFilters.parse(req.query)
   const [rows, batches] = await Promise.all([

@@ -73,6 +73,8 @@ export const createUserSchema = z.object({
 
 export const updateUserSchema = z.object({
   name: z.string().trim().min(2, 'Enter at least two characters.').optional(),
+  firstName: z.string().trim().max(60).optional(),
+  lastName: profileSchema.shape.lastName,
   username: z
     .string()
     .trim()
@@ -82,6 +84,9 @@ export const updateUserSchema = z.object({
   phone: phoneSchema.optional(),
   country: z.string().trim().min(2, 'Enter a country.').optional(),
   role: roleSchema.optional(),
+  emergencyName: profileSchema.shape.emergencyName,
+  relationship: profileSchema.shape.relationship,
+  emergencyPhone: profileSchema.shape.emergencyPhone,
   password: z.string().min(8, 'Use at least 8 characters.').or(z.literal('')).optional(),
   removePhoto: z.union([z.boolean(), z.literal('true'), z.literal('false')]).optional(),
 })

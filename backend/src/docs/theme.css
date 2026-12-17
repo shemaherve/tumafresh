@@ -331,6 +331,44 @@ body > main {
 .swagger-ui .btn {
   border-radius: 6px;
 }
+.swagger-ui .edit-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  color: #165b32;
+  background: #fff;
+  border: 1px solid #c8e5d4;
+  border-radius: 8px;
+  font:
+    600 14px/1.5 system-ui,
+    sans-serif;
+}
+.swagger-ui .edit-status span {
+  flex: 1 1 170px;
+  overflow-wrap: anywhere;
+}
+.swagger-ui .edit-status[role='alert'] {
+  color: #b42318;
+  border-color: #f4c3bb;
+}
+.swagger-ui .edit-status .btn,
+.swagger-ui .edit-status a {
+  color: inherit;
+  border-color: currentColor;
+  font-size: 13px;
+}
+.swagger-ui .edit-status ~ div .body-param__text {
+  min-height: 365px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.swagger-ui .btn.execute:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 @media (max-width: 740px) {
   .mast > div {
     height: 62px;

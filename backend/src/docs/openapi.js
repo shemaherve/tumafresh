@@ -1,4 +1,5 @@
 import { ref, list, object, input, sample, schemas } from './schemas.js'
+import { editors } from './editor.js'
 import { productFilters, adminProductFilters, stockFilters } from '../validation/catalog.js'
 
 const groups = {
@@ -95,7 +96,9 @@ function route(tag, method, path, operationId, summary, options = {}) {
       name: 'id',
       in: 'path',
       required: true,
-      description: options.id || 'Identifier returned by the list or create operation.',
+      description: editors[operationId]
+        ? 'Enter the ' + editors[operationId].resource + ' ID to load its current values for editing.'
+        : options.id || 'Identifier returned by the list or create operation.',
       schema: { type: 'string', minLength: 1 },
     })
   const responses = {
@@ -415,7 +418,7 @@ for (const [tag, name, plural, publicName, create, update, recordId] of [
   const path = root + '/{id}'
   const note =
     key === 'supplier'
-      ? 'Staff can read private contact information through GET /api/admin/catalog.'
+      ? 'Staff can read private contact information through GET /api/admin/suppliers/{id}.'
       : ''
   route(tag, 'get', root, 'list' + tag, 'List ' + plural, {
     success: tag + ' loaded.',
@@ -451,6 +454,18 @@ for (const [tag, name, plural, publicName, create, update, recordId] of [
     note: 'Linked products remain and lose this association.',
   })
 }
+route(
+  'Suppliers',
+  'get',
+  '/admin/suppliers/{id}',
+  'getStaffSupplier',
+  'Read supplier contact and location details',
+  {
+    role: 'staff',
+    success: 'Supplier details loaded.',
+    result: wrap('supplier', 'Supplier'),
+  },
+)
 route('Inventory', 'get', '/stock', 'getStock', 'Review batches and stock movements', {
   success: 'Stock and movement history loaded.',
   role: 'staff',
@@ -636,10 +651,26 @@ route('Users', 'post', '/users', 'createUser', 'Create a customer or staff accou
 route('Users', 'patch', '/users/{id}', 'updateUser', 'Update an account or change its role', {
   success: 'User account updated.',
   role: 'admin',
-  request: body('UpdateUser', { phone: account.phone }, { form: true }),
+  request: body(
+    'UpdateUser',
+    {
+      ...account,
+      firstName: 'Aline',
+      lastName: 'Example',
+      role: 'CUSTOMER',
+      emergencyName: '',
+      relationship: '',
+      emergencyPhone: '',
+      password: '',
+      removePhoto: false,
+    },
+    { form: true },
+  ),
   result: 'UserResult',
   errors: [409],
-  note: 'Administrators cannot change their own role. ' + photo,
+  note:
+    'Edit the full name or the separate name fields. If both change, the separate fields take precedence. Leave password blank to keep it. Administrators cannot change their own role. ' +
+    photo,
 })
 route('Users', 'delete', '/users/{id}', 'deleteUser', 'Delete another account', {
   success: 'User account deleted.',

@@ -10,9 +10,11 @@ import Parser from '@apidevtools/swagger-parser'
 import Ajv from 'ajv-draft-04'
 import addFormats from 'ajv-formats'
 import bcrypt from 'bcryptjs'
+import { editValues } from '../src/docs/editor.js'
+import { databaseOptions } from '../src/lib/databaseOptions.js'
 
 if (!process.env.DATABASE_URL) throw Error('Set DATABASE_URL for the database to verify.')
-const db = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL })
+const db = new PrismaClient(databaseOptions())
 const random = () => randomBytes(8).toString('hex')
 const prefix = 'api' + random()
 const password = random() + 'A1!'
@@ -161,8 +163,29 @@ async function exercise(tx) {
     body: { ...info, username: prefix + 'staff', password, role: 'CLERK' },
   })
   const staffId = staff.user.id
-  await adminCall('getUser', { id: staffId })
-  await adminCall('updateUser', { id: staffId, body: { name: 'Stock clerk' } })
+  const savedUser = (await adminCall('getUser', { id: staffId })).user
+  const draft = editValues(savedUser, spec.components.schemas.UpdateUser.properties)
+  const edited = await adminCall('updateUser', {
+    id: staffId,
+    body: {
+      ...draft,
+      name: 'Stock clerk',
+      emergencyName: 'Test Contact',
+      relationship: 'Sibling',
+      emergencyPhone: info.phone,
+    },
+  })
+  assert.equal(edited.user.firstName, 'Stock')
+  assert.equal(edited.user.emergencyPhone, info.phone)
+  assert.equal((await adminCall('getUser', { id: staffId })).user.emergencyName, 'Test Contact')
+  const renamed = await adminCall('updateUser', {
+    id: staffId,
+    body: {
+      ...editValues(edited.user, spec.components.schemas.UpdateUser.properties),
+      firstName: 'Senior',
+    },
+  })
+  assert.equal(renamed.user.name, 'Senior clerk')
   const clerk = await call('signIn', { body: { username: prefix + 'staff', password } })
   await call('listUsers', { token: clerk.token, status: 403 })
   await call('getStaffCatalog', { token: clerk.token })
@@ -181,6 +204,10 @@ async function exercise(tx) {
   assert.equal(changed.category.name, prefix)
   assert.equal(changed.category.title, 'Updated group')
   await adminCall('updateSupplier', { id: supplier, body: { notes: 'Test only' } })
+  const privateSupplier = (await adminCall('getStaffSupplier', { id: supplier })).supplier
+  assert.equal(privateSupplier.phone, info.phone)
+  assert.equal(privateSupplier.notes, 'Test only')
+  await mine('getStaffSupplier', { id: supplier, status: 403 })
   await call('listCategories')
   await call('getCategory', { id: category })
   await call('listSuppliers')

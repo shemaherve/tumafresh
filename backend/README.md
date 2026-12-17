@@ -2,6 +2,8 @@
 
 Express + Prisma + PostgreSQL (Neon) + Cloudinary backend.
 
+The API and its integration test allow 15 seconds to connect to PostgreSQL and 20 seconds to wait for a pooled connection. Set `connect_timeout` or `pool_timeout` in `DATABASE_URL` to override these defaults.
+
 ## Scripts
 
 - `npm run dev` — Start Express server with file watching (`http://localhost:5000`)
@@ -23,6 +25,12 @@ For existing databases with the previous catalog schema only, run `npx prisma db
 2. Use **POST /api/auth/signin** with your own username or email and password. The browser keeps the HttpOnly session cookie. Swagger UI automatically sets the Bearer token after sign-in or registration for the current page. To use an existing JWT, open **Bearer auth** or **Authorize → bearerAuth** and paste it without the Bearer prefix. A bearer token takes precedence over the session cookie.
 3. Check your identity with **GET /api/auth/me**. Use **POST /api/auth/signout** to clear the session cookie and Swagger UI’s Bearer token before switching accounts. Use separate browser profiles for a simultaneous customer and staff demonstration.
 4. In **Try it out**, replace example IDs, credentials and payment details. Select **Execute** to see a success or error message at the top right and the full response below the operation. Executing a write changes the connected store. Use a test database for a demonstration. The examples are illustrative and contain no customer data.
+
+### Edit a record by ID
+
+Open the update operation for a user, product, category, supplier or delivery address and select **Try it out**. Choose JSON or an available file upload format, then enter the record ID. Swagger UI loads the current editable values using your authorization. Review the record name, edit the values and select **Execute** to save. **Reload** discards local changes. Switching the ID or request format also loads a fresh copy.
+
+Only administrators can edit users. Leave the password empty to keep it unchanged. Use multipart form data to upload a new photo. The server derives role identifiers and keeps password hashes and file storage keys private.
 
 ### Access
 

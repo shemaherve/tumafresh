@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { kigaliDay, storeSettings, settingsSchema, takeStock } from '../src/lib/store.js'
+import { databaseOptions } from '../src/lib/databaseOptions.js'
+
+test('PostgreSQL connection timeout preserves existing options and explicit overrides', () => {
+  const url = 'postgresql://localhost/test'
+  assert.equal(databaseOptions(url).datasourceUrl, url + '?connect_timeout=15&pool_timeout=20')
+  const tls = url + '?sslmode=require'
+  assert.equal(databaseOptions(tls).datasourceUrl, tls + '&connect_timeout=15&pool_timeout=20')
+  const custom = tls + '&connect_timeout=20&pool_timeout=30'
+  assert.equal(databaseOptions(custom).datasourceUrl, custom)
+})
 
 test('order approval decrements the earliest usable stock and records each allocation', async () => {
   const log = []
