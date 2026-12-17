@@ -9,7 +9,7 @@ const dist = swagger.getAbsoluteFSPath()
 const count = Object.values(openapi.paths).reduce((n, methods) => n + Object.keys(methods).length, 0)
 const spec = JSON.stringify(openapi, null, 2)
 
-documentation.get('/', (_req, res) => {
+documentation.get(['/', '/api'], (_req, res) => {
   res.status(200).type('html').send(`<!doctype html>
 <html lang="en">
 <head>
