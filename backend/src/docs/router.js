@@ -18,17 +18,33 @@ documentation.get(['/', '/api'], (_req, res) => {
   <title>TumaFresh Backend</title>
   <link rel="icon" href="/api/docs/mark.svg" type="image/svg+xml">
   <style>
+    * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f172a; color: #f8fafc; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; padding: 24px; }
-    main { max-width: 720px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.35); }
-    pre { margin: 0 0 20px; font-size: clamp(14px, 2.2vw, 18px); color: #4ade80; white-space: pre-wrap; font-weight: 700; }
+    main { max-width: 720px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+    .status-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid #334155; border-top-color: #4ade80; animation: spin 0.9s linear infinite; flex-shrink: 0; }
+    .spinner.ready { border-color: #4ade80; background: #4ade80; box-shadow: 0 0 12px rgba(74, 222, 128, 0.75); animation: pulse 1.8s ease-in-out infinite; }
+    .state-label { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; }
+    pre { margin: 0 0 16px; font-size: clamp(13px, 2.2vw, 18px); color: #4ade80; white-space: pre-wrap; font-weight: 700; text-shadow: 0 0 14px rgba(74, 222, 128, 0.25); }
+    .bar-track { width: 100%; height: 8px; border-radius: 999px; background: #0f172a; border: 1px solid #334155; overflow: hidden; margin-bottom: 22px; }
+    .bar-fill { width: 100%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #16a34a, #4ade80, #86efac, #4ade80); background-size: 200% 100%; transform-origin: left center; animation: loadBar 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards, shimmer 2s linear infinite; }
     .links { display: flex; flex-wrap: wrap; gap: 12px; font-family: system-ui, -apple-system, sans-serif; }
-    a { color: #e2e8f0; background: #0f172a; border: 1px solid #334155; padding: 10px 14px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 600; }
-    a:hover { border-color: #4ade80; color: #4ade80; }
+    a { color: #e2e8f0; background: #0f172a; border: 1px solid #334155; padding: 10px 14px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 600; transition: border-color 0.2s, color 0.2s, transform 0.2s; }
+    a:hover { border-color: #4ade80; color: #4ade80; transform: translateY(-1px); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.15); opacity: 0.72; } }
+    @keyframes loadBar { from { transform: scaleX(0.05); } to { transform: scaleX(1); } }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
   </style>
 </head>
 <body>
   <main>
-    <pre>======== TUMAFRESH BACKEND IS RUNNING   100%    =====</pre>
+    <div class="status-row">
+      <span id="dot" class="spinner" aria-hidden="true"></span>
+      <span id="label" class="state-label">Initializing server status…</span>
+    </div>
+    <pre id="banner">======== TUMAFRESH BACKEND IS RUNNING   100%    =====</pre>
+    <div class="bar-track" aria-hidden="true"><div class="bar-fill"></div></div>
     <div class="links">
       <a href="/api-docs">Swagger UI</a>
       <a href="/api/health">Health Check</a>
@@ -36,6 +52,29 @@ documentation.get(['/', '/api'], (_req, res) => {
       <a href="https://tumafresh.vercel.app/" target="_blank" rel="noopener">Open Storefront</a>
     </div>
   </main>
+  <script>
+    (function () {
+      var banner = document.getElementById('banner');
+      var dot = document.getElementById('dot');
+      var label = document.getElementById('label');
+      var frames = ['|', '/', '-', '\\\\'];
+      var pct = 0;
+      var step = 0;
+      var timer = setInterval(function () {
+        pct = Math.min(100, pct + 5);
+        var pad = pct < 10 ? '  ' + pct : pct < 100 ? ' ' + pct : String(pct);
+        var eq = '='.repeat(Math.max(1, Math.round((pct / 100) * 8)));
+        banner.textContent = eq + ' TUMAFRESH BACKEND IS RUNNING  ' + pad + '% ' + frames[step % 4] + '  ' + eq.slice(0, 5);
+        step++;
+        if (pct >= 100) {
+          clearInterval(timer);
+          banner.textContent = '======== TUMAFRESH BACKEND IS RUNNING   100%    =====';
+          dot.classList.add('ready');
+          label.textContent = 'Live & ready · TumaFresh API';
+        }
+      }, 45);
+    })();
+  </script>
 </body>
 </html>`)
 })
