@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="276" viewBox="0 0 1200 276" role="img" aria-labelledby="title desc">
+  <title id="title">TumaFresh · Fresh groceries across Rwanda</title>
+  <desc id="desc">The TumaFresh leaf mark beside a sunrise over terraced green hills.</desc>
+  <defs>
+    <clipPath id="frame"><rect width="1200" height="276" rx="24"/></clipPath>
+    <linearGradient id="sky" x2="1" y2=".15">
+      <stop stop-color="#f1faed"/>
+      <stop offset=".52" stop-color="#fbfae7"/>
+      <stop offset="1" stop-color="#fff0c3"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffb529"/>
+      <stop offset="1" stop-color="#ffdf76"/>
+    </linearGradient>
+    <g id="tree">
+      <path d="M-2 0v-21h4V0" fill="#124a33"/>
+      <path d="M0-8C-21-8-5-74 0-74S21-8 0-8" fill="currentColor"/>
+      <path d="M0-8C-21-8-5-74 0-74" fill="#062f26" opacity=".24"/>
+    </g>
+    <g id="house">
+      <path fill="#fff8dc" d="M0 0v-20l16-14 16 14V0z"/>
+      <path fill="#edc279" d="M32 0v-20h34V0z"/>
+      <path fill="#dd692f" d="M16-36h36l18 17H32z"/>
+      <path fill="#9c4429" d="M-4-19 16-38l20 19h-5L16-32 2-19z"/>
+      <path fill="#225138" d="M12 0v-15h8V0m19-13h6v7h-6zm13 0h6v7h-6z"/>
+    </g>
+    <path id="bird" d="M0 0q10-1 16 7Q20-3 30-5" stroke="#23634a" stroke-width="3" stroke-linecap="round" fill="none"/>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="276" fill="url(#sky)"/>
+    <circle cx="944" cy="130" r="116" fill="#ffdd74" opacity=".18"/>
+    <circle cx="944" cy="130" r="92" fill="#ffdd74" opacity=".3"/>
+    <circle cx="944" cy="130" r="71" fill="url(#sun)"/>
+    <use xlink:href="#bird" transform="translate(717 73) scale(.8)"/>
+    <use xlink:href="#bird" transform="translate(760 53)"/>
+    <use xlink:href="#bird" transform="translate(789 85) scale(.6)"/>
+
+    <!-- Ridges, farms and the valley road -->
+    <path fill="#cee59f" d="M560 276Q757 91 857 129C1008 188 1057 40 1200 62V276Z"/>
+    <path fill="#9ccc82" d="M440 276C618 231 680 103 814 152S1002 219 1200 126V276Z"/>
+    <path fill="#6dae6b" d="M667 276C895 119 977 168 1083 116Q1152 85 1200 98V276Z"/>
+    <path fill="#3c9357" d="M692 276C877 155 1005 145 1200 198V276Z"/>
+    <g color="#267751">
+      <use xlink:href="#tree" transform="translate(1091 135) scale(.78)"/>
+      <use xlink:href="#tree" transform="translate(1107 132) scale(.56)"/>
+      <use xlink:href="#tree" transform="translate(1174 129) scale(1.12)"/>
+      <use xlink:href="#tree" transform="translate(1194 129) scale(.72)"/>
+    </g>
+    <use xlink:href="#house" transform="translate(1050 142) scale(.72)"/>
+    <use xlink:href="#house" transform="translate(1112 137) scale(.9)"/>
+    <path fill="#92c53e" d="M783 276Q1003 109 1200 127V276Z"/>
+    <g fill="none" stroke="#639f35" stroke-width="7">
+      <path d="M841 276Q1005 142 1200 141"/>
+      <path d="M905 276Q1034 159 1200 157"/>
+      <path d="M964 276Q1070 179 1200 175"/>
+    </g>
+    <path fill="#ffe3a0" d="M1034 139C848 191 958 215 712 276H598C935 218 815 187 1034 139Z"/>
+    <g color="#237548" transform="translate(52 4)">
+      <use xlink:href="#tree" transform="translate(623 219) scale(.86)"/>
+      <use xlink:href="#tree" transform="translate(644 216) scale(1.23)"/>
+      <use xlink:href="#tree" transform="translate(667 220) scale(.68)"/>
+    </g>
+    <path fill="#479b47" d="M354 276C538 211 680 147 918 276Z"/>
+    <path fill="#1b7342" d="M480 276Q596 199 719 214Q617 214 557 276Zm129 0Q681 217 749 220Q700 220 674 276Zm125 0Q747 235 780 228Q763 239 792 276Z"/>
+    <path fill="#17643c" d="M764 276C928 253 1051 183 1200 186V276Z"/>
+    <path fill="#0d4932" d="M888 276Q1078 246 1200 211V276Z"/>
+  </g>
+
+  <!-- Storefront wordmark -->
+  <g transform="translate(64 74) scale(1.82)">
+    <path d="M19 18C8 20 3 13 2 5c11-1 16 4 17 13Z" fill="#69a633"/>
+    <path d="M20 20C19 6 27 2 40 1c-1 11-6 18-17 18l10-11zM1 20c12 0 17 3 20 10 4-8 11-10 20-10-2 14-10 22-20 22S4 34 1 20Z" fill="#166534"/>
+    <path d="m11 27 9 7 12-9-11 13z" fill="#fff"/>
+  </g>
+  <g font-family="Inter, Arial, sans-serif">
+    <text x="153" y="145" font-size="84" font-weight="800" letter-spacing="-4.8" fill="#17251b">Tuma<tspan fill="#166534">Fresh</tspan></text>
+    <text x="68" y="201" font-size="32" font-weight="500" letter-spacing="-.7" fill="#28563b">Fresh groceries across Rwanda</text>
+  </g>
+</svg>

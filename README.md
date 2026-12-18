@@ -1,35 +1,73 @@
-# TumaFresh
+# [![TumaFresh — Fresh groceries across Rwanda](docs/tumafresh.svg)](https://tumafresh.vercel.app/)
 
-TumaFresh is a grocery storefront and administration app for Rwanda. The React client uses an Express API backed by PostgreSQL and Prisma. Prices are in Rwandan francs.
+<p align="center">
+  <a href="https://tumafresh.vercel.app/shop"><strong>Shop</strong></a> &nbsp;·&nbsp;
+  <a href="https://tumafresh.vercel.app/login"><strong>Sign in</strong></a> &nbsp;·&nbsp;
+  <a href="#administrator-access"><strong>Admin demo</strong></a> &nbsp;·&nbsp;
+  <a href="#local-setup"><strong>Setup</strong></a>
+</p>
 
-## API documentation
+**TumaFresh** lets shoppers in Rwanda order groceries for delivery or pickup. Staff track stock by expiry date, verify payments in Rwandan francs (RWF) and dispatch moto deliveries.
 
-Open [Swagger UI](http://localhost:5000/api-docs) once the API starts. The same reference is available through the [Vite proxy](http://localhost:5173/api/docs/). Download the [OpenAPI document](http://localhost:5000/api/openapi.json) or see the [backend guide](backend/README.md) for authentication, test commands and a demonstration workflow.
+| [Frontend ↗](https://tumafresh.vercel.app/) | [Backend ↗](https://tmfbackend.vercel.app/) |
+| :---: | :---: |
+| [![Storefront with fresh produce and grocery categories](docs/storefront.png)](https://tumafresh.vercel.app/) | [![Swagger UI with API health and authentication operations](docs/swagger.png)](https://tmfbackend.vercel.app/api-docs) |
+| [Suppliers](https://tumafresh.vercel.app/supply) · [Offers](https://tumafresh.vercel.app/offers) · [Track an order](https://tumafresh.vercel.app/track) | [Swagger UI](https://tmfbackend.vercel.app/api-docs) · [OpenAPI JSON](https://tmfbackend.vercel.app/api/openapi.json) · [Health](https://tmfbackend.vercel.app/api/health) |
 
-## Vercel
+## Administrator access
 
-The storefront and API use separate Vercel projects in this repository. The current public links are [TumaFresh](https://tumafresh.vercel.app/), [Swagger UI](https://tmfbackend.vercel.app/api-docs) and [database health](https://tmfbackend.vercel.app/api/health).
+[Sign in](https://tumafresh.vercel.app/login) with your staff account to open the [admin dashboard](https://tumafresh.vercel.app/admin). After [local setup](#local-setup), use the demo account at [localhost:5173/login](http://localhost:5173/login).
 
-- Set the backend root to `backend`. Configure `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, the three Cloudinary variables and `CLIENT_URL` in the backend environment. Use the storefront origin for `CLIENT_URL`. Keep secrets out of the Vite project.
-- Set the Vite project root to `frontend`, build with `npm run build` and publish `dist`. Keep [source files outside the root directory](https://vercel.com/docs/monorepos/monorepo-faq) enabled so checkout can import the Rwanda location file.
-- Leave `VITE_API_URL` unset or set it to `/api`. The [API rewrite](frontend/vercel.json) precedes the storefront fallback so the browser sends cookies on the storefront origin. Update its destination if the backend domain changes. See [Vercel external rewrites](https://vercel.com/docs/routing/rewrites).
-- After publishing, check `/api/health` on both origins for JSON, refresh `/shop` and open the API documentation. Use a test account to check sign-in and guest checkout in separate browser profiles. Keep raw multipart uploads within the [function payload limits](https://vercel.com/docs/functions/limitations). The storefront compresses large profile photos before sending them.
+| Username | Password |
+| :--- | :--- |
+| `admin` | `Rwanda@123` |
 
-## Run locally
+> [!WARNING]
+> The [seed script](backend/prisma/seed.js) resets the administrator password to this public value. Run it only on an isolated development database. If a deployed store uses this password, change it immediately.
 
-Use Node.js 22.12 or newer in the Node 22 line and npm. Configure `backend/.env` using [the environment template](backend/.env.example). Keep the database URL, JWT secret and Cloudinary credentials private.
+## Explore the store
 
-In the first terminal, install the [backend](backend/README.md) and generate its client.
+| Area | What you can do |
+| :--- | :--- |
+| [Shopping](https://tumafresh.vercel.app/categories) | Browse by category or supplier, save favorites and check out as a guest or customer. |
+| [Inventory](https://tumafresh.vercel.app/admin/inventory) | Receive batches, record stock movements and spot low stock or products nearing expiry. |
+| [Orders](https://tumafresh.vercel.app/admin/orders) | Review receipts, approve payments and prepare orders for delivery or collection. |
+| [Delivery & Moto](https://tumafresh.vercel.app/admin/delivery) | Assign a moto, add a rider phone number and redispatch a missed delivery. |
+| [Sales reports](https://tumafresh.vercel.app/admin/reports) | Review revenue from successful payments and compare product sales. |
+| [Users](https://tumafresh.vercel.app/admin/users) | Manage staff access. Administrators can also set delivery fees, pickup details and merchant codes in [store settings](https://tumafresh.vercel.app/admin/settings). |
+
+## Local setup
+
+Use **Node.js 22** (22.12 or later), **npm**, a **PostgreSQL** development database and **Cloudinary** credentials for uploads. Start both terminals at the repository root.
+
+### 1. Configure the backend
+
+Copy [`backend/.env.example`](backend/.env.example) to `backend/.env` and fill in the values below. Keep this file private.
+
+- Set `DATABASE_URL` to the connection string for your development database.
+- Give `JWT_SECRET` a unique random value and set `JWT_EXPIRES_IN` to a duration such as `7d`.
+- Fill in `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`.
+- Use `5000` for `PORT` and `http://localhost:5173` for `CLIENT_URL`.
+
+### 2. Start the API
+
+For an **empty development database**, run these commands in the first terminal. Installation generates the Prisma client. The seed adds demo accounts, products and stock batches.
+
+**Existing database?** Skip the push and seed commands. If the older catalog schema lacks order tables, follow the [backend upgrade instructions](backend/README.md#scripts) for [`commerce.sql`](backend/prisma/commerce.sql).
 
 ```sh
 cd backend
 npm ci
-npm run prisma:generate
+npm run prisma:push
+npm run prisma:seed
+npm run dev
 ```
 
-For an empty development database, run `npm run prisma:push`. For a database that has the previous catalog schema, apply [commerce.sql](backend/prisma/commerce.sql) once if the order tables are missing. An up-to-date database needs neither step. The API does not add sample records at startup.
+Open the [local health check](http://localhost:5000/api/health). A working connection returns `{"ok":true,"database":"connected"}`.
 
-Start the API with `npm run dev`. In a second terminal from the project root, run the [frontend](frontend/README.md).
+### 3. Start the storefront
+
+In the second terminal, run the React app.
 
 ```sh
 cd frontend
@@ -37,15 +75,57 @@ npm ci
 npm run dev
 ```
 
-Vite serves [the storefront](http://localhost:5173/) and proxies `/api` to port 5000. [Product](http://localhost:5173/shop) opens the full catalog. [Shop](http://localhost:5173/supply) lists suppliers and links to each supplier’s products.
+Open [localhost:5173](http://localhost:5173/). Vite forwards `/api` to Express on port `5000`, so the default setup works without a frontend environment file.
 
-## Store setup and fulfillment
+## Try a local order
 
-1. Sign in with a staff account. Administrators can set delivery fees, the pickup address and merchant details in [Store settings](http://localhost:5173/admin/settings). Replace all sample payment destinations and verify the codes on the intended phones before accepting payments.
-2. Create products in [Catalog](http://localhost:5173/admin/products). Enter opening stock with an expiration date or receive batches through [Stock in](http://localhost:5173/admin/stock-in). Only unexpired units are available to shoppers. Archive products to keep stock history. Deleting one product by ID permanently removes its batches and stock movements.
-3. At checkout, choose delivery or pickup, review the total and select a payment method. Customers scan the QR code or tap to open the dialer, complete the payment with their provider and send a receipt. The store does not initiate a transfer or request a PIN.
-4. Verify the receipt against the merchant’s records before approving in [Orders](http://localhost:5173/admin/orders). Approval records the payment and deducts stock from the earliest expiring batches in a single transaction. Cancellation returns allocated units to their original batches. Record any provider refund separately in Payments.
-5. For delivery, assign a moto number and optional rider phone in [Delivery & Moto](http://localhost:5173/admin/delivery). The customer can report delivery or a missed delivery on the tracking page. Staff can redispatch a missed order. For pickup, move through packing and ready for pickup before recording collection.
-6. A guest can see the full receipt and confirm delivery in the browser that placed the order. Signed-in customers can also use My Orders. A reference alone shows limited tracking information.
+Use separate browser profiles for the shopper and administrator so both sessions stay signed in.
 
-Use separate browser profiles to test staff and customer sessions simultaneously. Run `npm test` in each project and `npm run lint` and `npm run build` in the frontend.
+1. **Prepare the store.** In [Settings](http://localhost:5173/admin/settings), review delivery fees, the pickup address and payment destinations. Verify merchant codes before accepting real payments. Check [Products](http://localhost:5173/admin/products) and use [Stock in](http://localhost:5173/admin/stock-in) to receive a batch if needed. Only unexpired units are available.
+2. **Place an order.** In the shopper profile, choose an item from [Products](http://localhost:5173/shop), select delivery or pickup at checkout and keep the order reference.
+3. **Submit payment proof.** Choose MTN Mobile Money, Airtel Money or Bank of Kigali. For the demo, upload a sample receipt and skip the transfer. For a real order, shoppers scan the QR code or open the dialer and pay through their provider. TumaFresh never asks for a payment PIN.
+4. **Review the order.** In [Orders](http://localhost:5173/admin/orders), check the receipt against the merchant’s records before approving a real payment. Approval deducts stock from the batches that expire first.
+5. **Complete fulfillment.** For delivery, assign a moto in [Delivery & Moto](http://localhost:5173/admin/delivery). The shopper can [track the order](http://localhost:5173/track) and report a successful or missed delivery. For pickup, pack the order, mark it ready and record collection.
+
+<details>
+<summary><strong>Guest receipts, cancellations and inventory history</strong></summary>
+
+- Guests need the original checkout browser to view a full receipt or confirm delivery. A reference alone gives limited tracking details. Signed-in customers can open [My Orders](http://localhost:5173/account/orders).
+- Cancellation returns allocated units to their original batches. Record provider refunds separately in [Payments](http://localhost:5173/admin/payments).
+- Archive a product to keep its stock history. Deleting a product by ID permanently removes its batches and stock movements.
+
+</details>
+
+## API reference
+
+The Express API uses Prisma with PostgreSQL. Open [local Swagger UI](http://localhost:5000/api-docs) or [Swagger through Vite](http://localhost:5173/api/docs/). You can also import the [local OpenAPI document](http://localhost:5000/api/openapi.json) into a REST client.
+
+| Public request | Live response |
+| :--- | :--- |
+| `GET /api/health` | [Database connectivity](https://tmfbackend.vercel.app/api/health) |
+| `GET /api/products` | [Product catalog](https://tmfbackend.vercel.app/api/products) |
+| `GET /api/categories` | [Grocery categories](https://tmfbackend.vercel.app/api/categories) |
+| `GET /api/suppliers` | [Suppliers](https://tmfbackend.vercel.app/api/suppliers) |
+
+For protected operations, sign in with `POST /api/auth/signin` and check your session with `GET /api/auth/me`. Swagger sends requests to the selected server. Use the local API for tests that change records.
+
+## Development checks
+
+Run each command from the directory in the first column.
+
+| Project | Commands |
+| :--- | :--- |
+| [Frontend](frontend/README.md) · React 19, Vite, Tailwind CSS | `npm test` · `npm run lint` · `npm run build` |
+| [Backend](backend/README.md) · Express 5, Prisma, PostgreSQL | `npm test` · `npm run test:api` · `npm run docs:export` |
+
+The API integration test uses the configured database and rolls back its writes. The export writes the OpenAPI specification to `backend/dist/tumafresh.openapi.json`.
+
+## Deploy to Vercel
+
+Use two Vercel projects from this repository.
+
+- **Backend** — Set the root to [`backend`](backend/vercel.json). Configure the database, JWT and Cloudinary variables there. Set `CLIENT_URL` to the storefront origin, currently [https://tumafresh.vercel.app](https://tumafresh.vercel.app/).
+- **Frontend** — Set the root to [`frontend`](frontend/vercel.json), build with `npm run build` and publish `dist`. Allow [files outside the project root](https://vercel.com/docs/monorepos/monorepo-faq) so checkout can import [Rwanda locations](rwanda-locations.json).
+- **Routing** — Leave `VITE_API_URL` unset or use `/api`. The [API rewrite](frontend/vercel.json) forwards requests to [https://tmfbackend.vercel.app](https://tmfbackend.vercel.app/). Keep it before the storefront fallback so guest order cookies work on the storefront domain. Update the destination if the backend domain changes.
+
+After deployment, check the [API](https://tmfbackend.vercel.app/api/health) and [storefront proxy](https://tumafresh.vercel.app/api/health) for the same health response. Refresh [the catalog](https://tumafresh.vercel.app/shop), open [Swagger UI](https://tmfbackend.vercel.app/api-docs) and test sign-in and guest checkout in separate profiles. Keep uploads within [Vercel’s function limits](https://vercel.com/docs/functions/limitations).
